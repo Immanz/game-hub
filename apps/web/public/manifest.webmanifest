@@ -1,0 +1,15 @@
+{
+  "name": "Game Hub",
+  "short_name": "Game Hub",
+  "description": "Quick multiplayer games to play with friends.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b262c",
+  "theme_color": "#0b262c",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
