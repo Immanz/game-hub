@@ -296,3 +296,13 @@ test('the computer stays out of the liquid and the saved battle stays small', ()
   A.strictEqual(sunk, 0);
   A.ok(biggest < 2000, `${biggest} bytes`);
 });
+test('a bot that lands on another one slides off, even against a wall', () => {
+  for (const x of [46.001, 345, S.W - 46.001]) {
+    const w = lone(['scythe', 'volt']);
+    Object.assign(w.s.bots[0]!, { x, y: 478 });
+    Object.assign(w.s.bots[1]!, { x, y: 420 });
+    const T = run(w, [idle, idle]);
+    A.ok(T.t < 6, `took ${T.t} seconds`);
+    w.s.bots.forEach((b) => A.ok(b.y > 477, 'both are on the floor'));
+  }
+});

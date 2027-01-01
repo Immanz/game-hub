@@ -142,7 +142,7 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     kind: 'ghosts',
     aim: 1,
     R: 30,
-    dmg: 13,
+    dmg: 11,
     knock: 150,
     text: 'Three ghosts chase the nearest rival.',
   },
@@ -168,7 +168,7 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
 export const BOTS: Record<BotId, BotInfo> = {
   scythe: {
     name: 'Scythe',
-    hp: 106,
+    hp: 108,
     mass: 1,
     acc: 0.7,
     sp: ['pounce', 'fan'],
@@ -176,7 +176,7 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   bastion: {
     name: 'Bastion',
-    hp: 106,
+    hp: 104,
     mass: 1.25,
     acc: 0.5,
     sp: ['dome', 'mortar'],
@@ -184,7 +184,7 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   volt: {
     name: 'Volt',
-    hp: 105,
+    hp: 104,
     mass: 1,
     acc: 0.75,
     sp: ['orb', 'repulse'],
@@ -192,7 +192,7 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   cinder: {
     name: 'Cinder',
-    hp: 110,
+    hp: 112,
     mass: 1.15,
     acc: 0.55,
     sp: ['cluster', 'fireball'],
@@ -200,15 +200,15 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   wraith: {
     name: 'Wraith',
-    hp: 102,
-    mass: 0.95,
+    hp: 106,
+    mass: 1.05,
     acc: 0.8,
     sp: ['blink', 'ghosts'],
-    role: 'Slippery, but light and fragile',
+    role: 'Slippery, teleports into trouble and out again',
   },
   longshot: {
     name: 'Longshot',
-    hp: 100,
+    hp: 98,
     mass: 0.95,
     acc: 1,
     sp: ['rail', 'burst'],
@@ -850,10 +850,12 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
         b.y -= ny * over;
         o.x += nx * over;
         o.y += ny * over;
-        // One bot on top of another always slides off.
+        // One bot on top of another always slides off, and away from a side wall.
         if (Math.abs(nx) < 0.3) {
-          const top = ny > 0 ? b : o;
-          top.vx += (top === b ? -1 : 1) * (nx < 0 ? -1 : 1) * 9;
+          const top = ny > 0 ? b : o,
+            lean = (top === b ? -nx : nx) < 0 ? -1 : 1,
+            side = top.x < WALL + 2 * R ? 1 : top.x > W - WALL - 2 * R ? -1 : lean;
+          top.vx += side * 9;
         }
         const rv = (o.vx - b.vx) * nx + (o.vy - b.vy) * ny;
         if (rv < 0) {
@@ -894,7 +896,7 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
       s.bots.every((b) => !b.alive || (!b.vx && !b.vy && !b.spin)) &&
       s.crates.every((c) => c.rest || c.vy === 0);
     quiet = still ? quiet + DT : 0;
-    if (quiet < 0.25 && t - phaseAt < 7) return;
+    if (quiet < 0.25 && t - phaseAt < 6) return;
     quiet = 0;
     phaseAt = t;
     if (t > 30 || phase === 'end') return finish();
