@@ -1,6 +1,7 @@
-// Pictures that are painted once on a canvas and then used by Phaser: sky, ground, crates and shots.
-import { H, W } from '@game-hub/shared/scrapfall';
-import type { CrateKind, Shot, WeaponKey, World } from '@game-hub/shared/scrapfall';
+// Pictures that are painted once on a canvas and then used by Phaser: platforms, robots, crates and shots.
+import { ARENAS, BROKEN, H, W, WALLS } from '@game-hub/shared/scrapfall';
+import type { CrateKind, Rect, Shot, State, WeaponKey } from '@game-hub/shared/scrapfall';
+import type { Look } from '../../looks.ts';
 import { ICON } from './icons.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -19,178 +20,161 @@ const ic = (c: Ctx, key: WeaponKey | CrateKind, x: number, y: number, size: numb
   c.fill(new Path2D(ICON[key]), 'evenodd');
   c.restore();
 };
-/** Repeatable random numbers, so the same arena always looks the same. */
-const mul = (s: number) => () => {
-  s = (s + 0x6d2b79f5) | 0;
-  let t = Math.imul(s ^ (s >>> 15), 1 | s);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-};
+/** The pictures of one design, ready to draw. */
+export type Art = Record<'bg' | 'platform' | 'arm' | 'body' | 'body-rival', HTMLImageElement>;
 
-/** The sky and the ruined city. line is the height of the horizon. */
-export function paintSky(c: Ctx, w: number, h: number, line: number) {
-  const g = c.createLinearGradient(0, 0, 0, line);
-  g.addColorStop(0, '#1f6676');
-  g.addColorStop(0.55, '#6fb0a5');
-  g.addColorStop(1, '#ffc98a');
-  c.fillStyle = g;
-  c.fillRect(0, 0, w, h);
-  const u = Math.max(w, h * 0.9) / 1000,
-    r = mul(9);
-  disc(c, w * 0.66, line - 170 * u, 120 * u, '#ffe3ae');
-  disc(c, w * 0.66, line - 170 * u, 96 * u, '#fff3d2');
-  c.fillStyle = '#ffffff38';
-  for (let i = 0; i < 9; i++) {
-    const x = r() * w,
-      y = line * (0.08 + r() * 0.5),
-      s = (30 + r() * 60) * u;
-    c.beginPath();
-    c.ellipse(x, y, s * 2, s * 0.32, 0, 0, TAU);
-    c.ellipse(x + s * 0.7, y - s * 0.22, s, s * 0.36, 0, 0, TAU);
-    c.fill();
-  }
-  for (const [col, base, n, hh] of [
-    ['#8fae9a', 30, 13, 190],
-    ['#56857f', 0, 10, 130],
+/** A beam with its ends in place: the left half comes from the left of the picture, the right half from the right. */
+function beam(c: Ctx, look: Look, image: HTMLImageElement, q: Rect) {
+  const s = Math.max(28, q.h * 1.15) / (look.base - look.walk),
+    half = q.w / 2 / s,
+    over = Math.min(16, look.walk * s);
+  for (const [from, x] of [
+    [0, q.x],
+    [image.width - half, q.x + q.w / 2],
   ] as const) {
-    c.fillStyle = c.strokeStyle = col;
-    c.beginPath();
-    c.moveTo(0, h);
-    let x = -20;
-    while (x < w + 80) {
-      const ww = (40 + r() * 70) * u,
-        t = line - (base + 30 + r() * hh) * u;
-      c.lineTo(x, t);
-      c.lineTo(x + ww * 0.45, t - r() * 18 * u);
-      c.lineTo(x + ww, t);
-      c.lineTo(x + ww, line - base * u);
-      x += ww + r() * 26 * u;
-    }
-    c.lineTo(w + 80, h);
-    c.fill();
-    for (let i = 0; i < n / 3; i++) {
-      const cx = r() * w,
-        top = line - (base + 190 + r() * 90) * u,
-        d = r() < 0.5 ? 1 : -1;
-      c.lineWidth = 7 * u;
-      c.beginPath();
-      c.moveTo(cx, line);
-      c.lineTo(cx, top);
-      c.moveTo(cx - 40 * d * u, top + 14 * u);
-      c.lineTo(cx + 130 * d * u, top + 14 * u);
-      c.moveTo(cx, top - 14 * u);
-      c.lineTo(cx + 110 * d * u, top + 14 * u);
-      c.stroke();
-      c.lineWidth = 2.5 * u;
-      c.beginPath();
-      c.moveTo(cx + 112 * d * u, top + 14 * u);
-      c.lineTo(cx + 112 * d * u, top + 80 * u);
-      c.stroke();
-    }
+    c.drawImage(image, from, 0, half, look.walk, x, q.y - over, q.w / 2, over + 0.5);
+    const rest = image.height - look.walk;
+    c.drawImage(image, from, look.walk, half, rest, x, q.y, q.w / 2, rest * s);
   }
 }
 
-/** The ground is painted once. Call the returned function to cut out new craters. It says if anything changed. */
-export function paintGround(c: Ctx, world: World, K: number) {
-  const r = mul(world.s.seed + 5);
-  c.scale(K, K);
-  c.lineJoin = 'round';
-  for (const { top, pts } of world.shapes) {
-    const p = new Path2D();
-    pts.forEach(([x, y], i) => (i ? p.lineTo(x, y) : p.moveTo(x, y)));
-    p.closePath();
+/** The same beam standing up, for walls and pillars. */
+function pillar(c: Ctx, look: Look, image: HTMLImageElement, q: Rect) {
+  const s = q.w / (look.base - look.walk),
+    ends = 40,
+    length = (image.width - ends * 2) * s;
+  c.save();
+  c.beginPath();
+  c.rect(q.x, q.y, q.w, q.h);
+  c.clip();
+  c.fillStyle = look.dark;
+  c.fillRect(q.x, q.y, q.w, q.h);
+  c.translate(q.x + q.w, q.y);
+  c.rotate(Math.PI / 2);
+  for (let at = 0; at < q.h; at += length - 1)
+    c.drawImage(image, ends, look.walk, image.width - ends * 2, look.base - look.walk, at, 0, length, q.w);
+  c.restore();
+  c.strokeStyle = look.dark;
+  c.lineWidth = 2;
+  c.strokeRect(q.x, q.y, q.w, q.h);
+}
+
+/** A piece that breaks. It looks lighter than the beams, so players can tell. */
+function piece(c: Ctx, look: Look, image: HTMLImageElement, q: Rect, cracked: boolean) {
+  if (look.piece) {
+    const [top, bottom] = look.piece,
+      s = q.h / (bottom - top),
+      wide = Math.min(q.w / s, image.width - 60);
+    const from = 30 + ((q.x / s) % Math.max(1, image.width - 60 - wide));
+    c.drawImage(image, from, top, wide, bottom - top, q.x, q.y, q.w, q.h);
+    c.fillStyle = '#ffffff26';
+    c.fillRect(q.x, q.y, q.w, q.h);
+  } else {
     c.save();
-    c.clip(p);
-    const y0 = Math.min(...top.map((q) => q[1])),
-      x0 = top[0]![0],
-      x1 = top.at(-1)![0],
-      g = c.createLinearGradient(0, y0, 0, y0 + 260);
-    g.addColorStop(0, '#a3513a');
-    g.addColorStop(1, '#4f2230');
-    c.fillStyle = g;
-    c.fillRect(x0 - 5, y0 - 5, x1 - x0 + 10, H);
-    for (let k = 1; k < 9; k++) {
-      c.strokeStyle = k % 2 ? '#7a3634' : '#bb6a48';
-      c.globalAlpha = 0.55;
-      c.lineWidth = 5 + (k % 3) * 4;
+    c.beginPath();
+    c.rect(q.x, q.y, q.w, q.h);
+    c.clip();
+    c.fillStyle = '#d9f5e2a6';
+    c.fillRect(q.x, q.y, q.w, q.h);
+    c.fillStyle = '#ffffffb0';
+    for (const at of [0.18, 0.3, 0.72]) {
       c.beginPath();
-      top.forEach(([x, y], i) => {
-        const q = y + k * 30 + Math.sin(x / 40 + k) * 7;
-        i ? c.lineTo(x, q) : c.moveTo(x, q);
-      });
-      c.stroke();
+      c.moveTo(q.x + q.w * at, q.y);
+      c.lineTo(q.x + q.w * at + (at === 0.3 ? 4 : 9), q.y);
+      c.lineTo(q.x + q.w * at - 8, q.y + q.h);
+      c.lineTo(q.x + q.w * at - (at === 0.3 ? 12 : 17), q.y + q.h);
+      c.fill();
     }
-    c.globalAlpha = 1;
-    for (let k = 0; k < (x1 - x0) / 26; k++) {
-      const x = x0 + r() * (x1 - x0),
-        y = y0 + 40 + r() * 230,
-        s = 6 + r() * 12;
-      c.save();
-      c.translate(x, y);
-      c.rotate(r() * 6);
-      if (k % 3 === 0) {
-        c.strokeStyle = '#5e6f72';
-        c.lineWidth = s * 0.5;
-        c.setLineDash([s * 0.42, s * 0.3]);
-        c.beginPath();
-        c.arc(0, 0, s, 0, TAU);
-        c.stroke();
-        c.setLineDash([]);
-        c.lineWidth = s * 0.4;
-        c.beginPath();
-        c.arc(0, 0, s * 0.72, 0, TAU);
-        c.stroke();
-      } else if (k % 3 === 1) {
-        c.fillStyle = '#6d7f80';
-        c.fillRect(-s * 1.4, -s * 0.3, s * 2.8, s * 0.6);
-        c.fillStyle = '#93a6a3';
-        c.fillRect(-s * 1.4, -s * 0.3, s * 2.8, s * 0.18);
-      } else {
-        c.fillStyle = '#3b1a28';
-        c.beginPath();
-        c.moveTo(-s, s * 0.5);
-        c.lineTo(-s * 0.2, -s * 0.7);
-        c.lineTo(s, 0);
-        c.lineTo(s * 0.3, s * 0.8);
-        c.fill();
-      }
-      c.restore();
-    }
-    const line = (off: number) => {
-      c.beginPath();
-      top.forEach(([x, y], i) => (i ? c.lineTo(x, y + off) : c.moveTo(x, y + off)));
-    };
-    c.strokeStyle = '#2a5f5c';
-    c.lineWidth = 26;
-    line(3);
-    c.stroke();
-    c.strokeStyle = '#4ba593';
-    c.lineWidth = 15;
-    line(1);
-    c.stroke();
-    c.strokeStyle = '#a5e0c2';
-    c.lineWidth = 5;
-    line(1);
-    c.stroke();
     c.restore();
   }
-  const cut = ([x, y, q]: [number, number, number]) => {
-    c.globalCompositeOperation = 'destination-out';
-    disc(c, x, y, q, '#000');
-    c.globalCompositeOperation = 'source-atop';
-    c.strokeStyle = '#2e1420';
-    c.lineWidth = Math.min(9, q * 0.5);
-    c.beginPath();
-    c.arc(x, y, q, 0, TAU);
-    c.stroke();
-    c.globalCompositeOperation = 'source-over';
-  };
-  let n = 0;
-  return () => {
-    const before = n;
-    while (n < world.s.craters.length) cut(world.s.craters[n++]!);
-    return n > before;
-  };
+  c.strokeStyle = look.dark;
+  c.lineWidth = 2.5;
+  c.strokeRect(q.x + 1, q.y + 1, q.w - 2, q.h - 2);
+  if (!cracked) return;
+  c.lineWidth = 2;
+  c.beginPath();
+  for (const [x, turn] of [
+    [0.25, 7],
+    [0.55, -9],
+    [0.8, 6],
+  ] as const) {
+    c.moveTo(q.x + q.w * x, q.y);
+    c.lineTo(q.x + q.w * x + turn, q.y + q.h * 0.45);
+    c.lineTo(q.x + q.w * x - turn * 0.4, q.y + q.h);
+  }
+  c.stroke();
+}
+
+/** Everything you can stand on. K is how many times sharper the picture is than the battlefield. */
+export function paintArena(c: Ctx, look: Look, image: HTMLImageElement, state: State, K: number) {
+  const { solids, blocks } = ARENAS[state.arena];
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, W * K, H * K);
+  c.scale(K, K);
+  const standing = [...WALLS, ...solids];
+  for (const q of standing) if (q.h > q.w) pillar(c, look, image, q);
+  blocks.forEach((q, i) => state.blocks[i]! < BROKEN && piece(c, look, image, q, state.blocks[i] === 1));
+  for (const q of standing) if (q.h <= q.w) beam(c, look, image, q);
+}
+
+/** A robot with its bot's face in the window. */
+export function paintBody(c: Ctx, look: Look, body: HTMLImageElement, face: HTMLImageElement, team: string) {
+  const [x, y, r] = look.window;
+  c.drawImage(body, 0, 0);
+  c.save();
+  c.beginPath();
+  c.arc(x, y, r, 0, TAU);
+  c.clip();
+  const light = c.createRadialGradient(x, y - r * 0.3, r * 0.1, x, y, r);
+  light.addColorStop(0, '#fff8e6');
+  light.addColorStop(1, team);
+  c.fillStyle = light;
+  c.fillRect(x - r, y - r, r * 2, r * 2);
+  const h = r * 1.62,
+    w = (h * face.width) / face.height;
+  c.drawImage(face, x - w / 2, y - h * 0.47, w, h);
+  c.strokeStyle = look.dark + '99';
+  c.lineWidth = 9;
+  c.beginPath();
+  c.arc(x, y, r, 0, TAU);
+  c.stroke();
+  c.strokeStyle = '#ffffffb0';
+  c.lineWidth = 5;
+  c.lineCap = 'round';
+  c.beginPath();
+  c.arc(x, y, r * 0.8, -2.5, -1.7);
+  c.stroke();
+  c.restore();
+}
+
+/** Only the outline of a picture, filled with white. Phaser gives it a color later. */
+export function paintShape(c: Ctx, image: CanvasImageSource) {
+  c.drawImage(image, 0, 0);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = '#fff';
+  c.fillRect(0, 0, c.canvas.width, c.canvas.height);
+}
+
+/** One flying bit of debris in a 24 x 24 picture: a petal, a leaf, a paper scrap or a splinter. */
+export function paintBit(c: Ctx, shape: Look['blast']['shape']) {
+  c.fillStyle = '#fff';
+  c.beginPath();
+  if (shape === 'petal') c.ellipse(12, 12, 10, 6, 0.6, 0, TAU);
+  else if (shape === 'round') {
+    c.moveTo(2, 20);
+    c.quadraticCurveTo(3, 4, 22, 3);
+    c.quadraticCurveTo(21, 20, 2, 20);
+  } else if (shape === 'paper') {
+    c.moveTo(3, 5);
+    c.lineTo(20, 2);
+    c.lineTo(21, 17);
+    c.lineTo(6, 21);
+  } else {
+    c.moveTo(1, 16);
+    c.lineTo(23, 3);
+    c.lineTo(11, 21);
+  }
+  c.fill();
 }
 
 const CRATE_COLOR: Record<CrateKind, string> = {

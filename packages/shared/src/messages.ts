@@ -6,9 +6,16 @@ import type { BotId, Choice, State } from './scrapfall/types.ts';
 export type JoinOptions = { name: string; avatar: Avatar; bot: BotId };
 
 /** One seat in the lobby. Everyone in the room can see this. */
-export type LobbyPlayer = { name: string; avatar: Avatar; bot: BotId; ready: boolean };
+export type LobbyPlayer = {
+  name: string;
+  avatar: Avatar;
+  bot: BotId;
+  ready: boolean;
+  /** False while the server holds the seat of someone whose internet dropped. */
+  connected: boolean;
+};
 
-/** Phone to server. */
+/** Phone to server. Sending "ready" or "pickBot" twice is safe: they say what you want, not "switch it". */
 export type ClientMessages = {
   ready: { ready: boolean };
   /** Change bot in the lobby. Only works while you are not ready. */

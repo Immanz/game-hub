@@ -1,9 +1,10 @@
 // Small pieces used on more than one screen.
-import type { ComponentProps, ReactNode } from 'react';
+import type { CSSProperties, ComponentProps, ReactNode } from 'react';
 import type { Avatar, AvatarBot, AvatarColor } from '@game-hub/shared';
 import { BOTS, type BotId } from '@game-hub/shared/scrapfall';
 import { botSvg } from '../games/scrapfall/bots.ts';
 import { go } from './router.ts';
+import { LOOKS, look, picture } from '../looks.ts';
 
 export const bots = Object.keys(BOTS) as BotId[];
 
@@ -17,6 +18,43 @@ export const AVATAR_BACKGROUND: Record<AvatarColor, string> = {
 export const BotDrawing = ({ id, className }: { id: BotId; className: string }) => (
   <div className={className} dangerouslySetInnerHTML={{ __html: botSvg(id) }} />
 );
+
+/** A robot of the chosen design with a bot's face in its window. The sizes are parts of the picture. */
+export function Robot({
+  id,
+  rival,
+  className = '',
+  style,
+}: {
+  id: BotId;
+  rival?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  const {
+    window: [x, y, r],
+    team,
+    body: [w, h],
+  } = LOOKS[look];
+  return (
+    <div className={`relative ${className}`} style={{ aspectRatio: w / h, ...style }}>
+      <img src={picture(look, rival ? 'body-rival' : 'body')} alt="" className="absolute inset-0 size-full" />
+      <div
+        className="absolute grid place-items-center overflow-hidden rounded-full"
+        style={{
+          left: `${(100 * (x - r)) / w}%`,
+          top: `${(100 * (y - r)) / h}%`,
+          width: `${(200 * r) / w}%`,
+          aspectRatio: 1,
+          background: `radial-gradient(circle at 50% 35%, #fff8e6, ${team[rival ? 1 : 0]})`,
+          boxShadow: 'inset 0 0 0 2px #0006',
+        }}
+      >
+        <BotDrawing id={id} className="w-[86%]" />
+      </div>
+    </div>
+  );
+}
 
 export function AvatarPicture({ avatar, className = 'size-12' }: { avatar: Avatar; className?: string }) {
   const [bot, color] = avatar.split('-') as [AvatarBot, AvatarColor];
@@ -32,10 +70,7 @@ export function AvatarPicture({ avatar, className = 'size-12' }: { avatar: Avata
 
 export function MainButton({ className = '', ...props }: ComponentProps<'button'>) {
   return (
-    <button
-      {...props}
-      className={`min-h-13 w-full rounded-xl bg-ember px-4 text-lg font-bold text-ink disabled:opacity-45 ${className}`}
-    />
+    <button {...props} className={`btn-main min-h-13 w-full px-4 text-xl disabled:opacity-45 ${className}`} />
   );
 }
 

@@ -97,9 +97,11 @@ export class Battle {
       weapon = WEAPONS[this.weapon];
     const full = preview(this.world, 0, this.weapon, a, p, 3);
     const dots =
-      weapon.kind === 'ghosts'
-        ? 5
-        : Math.round((weapon.kind === 'rail' ? 0.5 : 1) * (7 + BOTS[this.me.id].acc * 17));
+      weapon.kind === 'jump'
+        ? full.pts.length
+        : weapon.kind === 'ghosts'
+          ? 5
+          : Math.round((weapon.kind === 'rail' ? 0.5 : 1) * (7 + BOTS[this.me.id].acc * 17));
     return (this.guide = {
       ...full,
       pts: full.pts.slice(0, dots),

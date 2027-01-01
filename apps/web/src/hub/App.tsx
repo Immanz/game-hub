@@ -1,13 +1,16 @@
 // The hub: it knows who is playing and which screen to show.
 import { useEffect, useState } from 'react';
+import type { Profile } from '@game-hub/shared';
+import { DesignsScreen } from './DesignsScreen.tsx';
 import { HomeScreen } from './HomeScreen.tsx';
 import { PracticeScreen } from './PracticeScreen.tsx';
 import { ProfileScreen } from './ProfileScreen.tsx';
 import { RoomScreen } from './RoomScreen.tsx';
 import { loadProfile, saveProfile } from './profile.ts';
 import { leaveRoom } from './rooms.ts';
-import { go, readRoute, usePath } from './router.ts';
+import { go, readRoute, usePath, type Route } from './router.ts';
 import { syncProfile } from './supabase.ts';
+import { UpdateNotice } from './UpdateNotice.tsx';
 
 export function App() {
   const route = readRoute(usePath());
@@ -22,6 +25,18 @@ export function App() {
     if (route.screen !== 'room') leaveRoom();
   }, [route.screen]);
 
+  return (
+    <>
+      <Screen route={route} profile={profile} onProfile={setProfile} />
+      <UpdateNotice quiet={route.screen !== 'home'} />
+    </>
+  );
+}
+
+type ScreenProps = { route: Route; profile: Profile | null; onProfile(profile: Profile): void };
+
+function Screen({ route, profile, onProfile }: ScreenProps) {
+  if (route.screen === 'designs') return <DesignsScreen />;
   // Someone who opens an invite link picks a name first, then lands in the room.
   if (!profile || route.screen === 'profile') {
     return (
@@ -29,7 +44,7 @@ export function App() {
         profile={profile}
         onSave={(next) => {
           saveProfile(next);
-          setProfile(next);
+          onProfile(next);
           if (route.screen === 'profile') go('/');
         }}
       />

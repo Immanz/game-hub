@@ -15,6 +15,14 @@ export class ScrapfallRoom extends Room<{ state: ScrapfallState }> {
    * connection, and the link must still work afterwards.
    */
   keepEmptyMs = 10 * 60 * 1000;
+  /** How long a player who lost their internet can come back to the same seat. */
+  holdSeatMs = 60 * 1000;
+  /**
+   * The secret each player shows to get their seat back. Colyseus makes a new one after every
+   * reconnect, but on bad internet the phone may never hear the new one, so we keep the first.
+   * Never put these in the room state.
+   */
+  private tokens = new Map<string, string>();
   private closing: Delayed | null = null;
 
   messages = {
@@ -42,9 +50,32 @@ export class ScrapfallRoom extends Room<{ state: ScrapfallState }> {
     player.avatar = cleanAvatar(options?.avatar);
     player.bot = isBot(options?.bot) ? options.bot : 'scythe';
     this.state.players.set(client.sessionId, player);
+    this.tokens.set(client.sessionId, client.reconnectionToken);
   }
 
+  /** The connection broke. Nobody pressed Back, so keep the seat for a while. */
+  onDrop(client: Client) {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) return;
+    player.connected = false;
+    if (client.userData?.cameBack) {
+      // Dropped again halfway through coming back. Colyseus would refuse to hold the seat of a
+      // client that never finished joining, but this player did join earlier.
+      (client as unknown as { _enqueuedMessages?: unknown })._enqueuedMessages = undefined;
+    }
+    // When the time is up, or the player never finished joining, Colyseus calls onLeave.
+    this.allowReconnection(client, this.holdSeatMs / 1000).catch(() => {});
+  }
+
+  onReconnect(client: Client) {
+    client.reconnectionToken = this.tokens.get(client.sessionId)!;
+    client.userData = { cameBack: true };
+    this.state.players.get(client.sessionId)!.connected = true;
+  }
+
+  /** The seat is free again: the player pressed Back, or did not return in time. */
   onLeave(client: Client) {
+    this.tokens.delete(client.sessionId);
     this.state.players.delete(client.sessionId);
     if (this.state.players.size === 0) this.closeWhenUnused();
   }
