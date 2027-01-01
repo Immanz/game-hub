@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lockstep bot battles</title>
+<meta name="claude:search" content="A two-bot fighting game played against the computer. Pick one of six ready-made robots, then each round both sides secretly choose Jab, Smash, Block, Charge or a special move, and both moves play at the same time. Dark red arena with illustrated mechs, armor bars and energy. Similar to a turn-based monster battler mixed with rock paper scissors.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700&family=Saira:wght@400;500;600&display=swap">
+<style>
+:root{--deep:#22090e;--panel:#35111a;--line:#6d2f31;--bone:#f6e9da;--dim:#dcb9a8;--hot:#ff5f3a;--spark:#ffd98a;--ink:#22090e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--bone);color-scheme:dark;font:500 16px/1.4 Saira,system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+h1,h2,h3,b,button,.big{font-family:"Saira Condensed","Arial Narrow",sans-serif;font-weight:700}
+h1,h2,h3,p{margin:0}
+[hidden]{display:none!important}
+button,select{font-size:18px;color:inherit;border:0;border-radius:8px;min-height:44px;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid var(--spark);outline-offset:2px}
+.quiet{white-space:nowrap;background:none;border:1px solid var(--line);padding:0 14px;color:var(--bone)}
+.go{background:var(--hot);color:var(--ink);padding:0 28px;font-size:24px;min-height:56px}
+#start{position:sticky;bottom:12px;box-shadow:0 0 0 12px var(--deep)}
+.ic{width:24px;height:24px;flex:none}
+header{display:flex;align-items:center;gap:10px;padding:8px 16px;background:var(--deep)}
+header h1{font-size:26px;line-height:1;margin-right:auto}
+#record{color:var(--dim);font-size:15px}
+main{flex:1;display:flex;flex-direction:column;min-height:0}
+.stage{position:relative;overflow:hidden;background:#31090f;isolation:isolate}
+.bg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+
+/* garage */
+#garage{flex:1;display:grid;grid-template-rows:minmax(200px,33vh) auto}
+#hero{display:flex;align-items:end;justify-content:center}
+#hero .bot{height:92%;aspect-ratio:240/228;margin-bottom:1%}
+#hero .bot svg{height:100%;width:100%}
+.pane{padding:16px;display:grid;gap:14px;align-content:start;background:var(--deep)}
+.pane h2{font-size:40px;line-height:1}
+#about{display:grid;gap:6px}
+#about p span{color:var(--spark);font-weight:600}
+#picks{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#picks button{background:var(--panel);padding:4px 2px 6px;font-size:15px;line-height:1.1;border:2px solid transparent}
+#picks button[aria-pressed=true]{background:var(--bone);color:var(--ink);border-color:var(--hot)}
+#picks svg{width:100%;display:block;max-height:74px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+label,legend{font-size:14px;color:var(--dim);padding:0;display:block;margin-bottom:4px}
+select{width:100%;background:var(--panel);border:1px solid var(--line);padding:0 10px;font-family:inherit}
+.tri{display:flex;flex-wrap:wrap;gap:6px 14px;color:var(--bone)}
+.tri span{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.tri .ic{width:20px;height:20px;color:var(--spark)}
+
+/* fight */
+#fight{flex:1;display:grid;grid-template-rows:auto minmax(220px,1fr) auto;min-height:0}
+#hud{display:grid;grid-template-columns:1fr auto 1fr;gap:12px;padding:6px 16px 10px;align-items:start}
+.side h3{font-size:22px;line-height:1.1;display:flex;justify-content:space-between;gap:8px}
+.side h3 i{font-style:normal;white-space:nowrap}
+.side.r h3{flex-direction:row-reverse}
+.bar{height:14px;background:#120508;border-radius:3px;overflow:hidden;margin:4px 0 6px}
+.bar i{display:block;height:100%;background:var(--bone);transition:width .35s}
+.bar.low i{background:var(--hot)}
+.r .bar{transform:scaleX(-1)}
+.pips{display:flex;gap:4px}.r .pips{flex-direction:row-reverse}
+.pips i{width:16px;height:10px;border-radius:2px;background:#120508;border:1px solid var(--line)}
+.pips i.on{background:var(--spark);border-color:var(--spark)}
+.tag{font-size:14px;color:var(--dim);min-height:20px}.r .tag{text-align:right}
+.tag b{color:var(--hot);font:inherit;font-weight:600}
+#round{text-align:center;color:var(--dim);font-size:14px;line-height:1.1}#round b{display:block;font-size:30px;color:var(--bone)}
+#ring .bot{position:absolute;bottom:5%;height:min(74%,46vw);max-height:420px;aspect-ratio:240/228}
+#ring .bot svg{width:100%;height:100%;overflow:visible}
+#me{left:max(1%,calc(50% - 430px))}#foe{right:max(1%,calc(50% - 430px))}
+#foe .flip{transform:scaleX(-1);height:100%}#me .flip{height:100%}
+.down .flip{opacity:.55}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.card{position:absolute;top:10px;display:flex;align-items:center;gap:8px;background:var(--bone);color:var(--ink);font:700 22px/1 "Saira Condensed","Arial Narrow",sans-serif;padding:9px 14px;border-radius:8px;max-width:46%}
+#cm{left:12px}#cf{right:12px}
+.card.wait{background:var(--panel);color:var(--bone)}
+.num{position:absolute;font:700 40px/1 "Saira Condensed","Arial Narrow",sans-serif;color:#fff;text-shadow:0 2px 0 #120508,0 0 3px #120508;transform:translateX(-50%);white-space:nowrap;pointer-events:none}
+.num.s{font-size:24px}.num.good{color:#bff2c0}.num.fire{color:#ffb36b}
+#dock{background:var(--deep);padding:10px 16px 16px;display:grid;gap:10px;width:100%;max-width:1100px;margin:auto}
+#say{min-height:2.8em;display:flex;align-items:center;font-size:17px}
+#past{display:flex;gap:6px;align-items:center;min-height:46px;color:var(--dim);font-size:14px;overflow:hidden}
+#past div{display:grid;gap:2px}#past .ic{width:20px;height:20px}#past .m{color:var(--bone)}#past .t{color:var(--hot)}
+#moves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+#moves button{background:var(--bone);color:var(--ink);padding:8px 10px;text-align:left;display:grid;gap:3px;align-content:start;box-shadow:0 4px 0 #a98a79}
+#moves button:active:enabled{transform:translateY(3px);box-shadow:0 1px 0 #a98a79}
+#moves button.special{grid-column:span 2;background:var(--hot);box-shadow:0 4px 0 #a3301b}
+#moves .n{display:flex;align-items:center;gap:6px;font-size:20px;line-height:1.1}
+#moves small{font:500 13.5px/1.25 Saira,system-ui,sans-serif}
+#moves button:disabled{background:var(--panel);color:#c9a396;box-shadow:none;cursor:default}
+#moves.busy button{opacity:.55}#moves button.sel{opacity:1!important;outline:3px solid var(--spark)}
+#end{display:grid;gap:10px;padding-bottom:4px}#end h2{font-size:44px;line-height:1}
+.btns{display:flex;flex-wrap:wrap;gap:10px}
+dialog{background:var(--panel);color:var(--bone);border:1px solid var(--line);border-radius:12px;padding:20px;width:min(560px,calc(100% - 32px));max-height:86%}
+dialog::backdrop{background:#120508cc}
+dialog h2{font-size:32px;line-height:1.1;margin-bottom:10px}dialog h3{font-size:22px;margin:14px 0 4px}dialog ul{margin:0;padding-left:20px}dialog li{margin:4px 0}dialog .go{margin-top:16px;font-size:20px;min-height:48px}
+.top{animation:idle 2.4s ease-in-out infinite}
+@keyframes idle{50%{transform:translateY(3px)}}
+@media(max-width:480px){#record{display:none}.quiet{padding:0 10px;font-size:16px}.pips i{width:13px}#picks button{font-size:14px}.pane h2{font-size:34px}}
+@media(max-width:480px) and (max-height:770px){#fight{grid-template-rows:auto minmax(165px,1fr) auto}#dock{gap:6px;padding:6px 12px 10px}#say{font-size:15px}#moves{gap:7px 6px}#moves button{padding:6px 8px;gap:1px}#moves small{font-size:13px;line-height:1.2}header{padding:4px 16px}#hud{padding:2px 16px 4px}}
+@media(min-width:760px){#moves{grid-template-columns:repeat(5,minmax(0,1fr))}#moves button.special{grid-column:auto}#say{min-height:1.6em}}
+@media(min-width:900px){#garage{grid-template:1fr/1.15fr 1fr}.pane{padding:28px 32px;gap:20px;align-content:center}.pane h2{font-size:52px}#picks{grid-template-columns:repeat(3,minmax(0,1fr))}#hero .bot{height:min(80%,520px)}}
+@media(prefers-reduced-motion:reduce){.top{animation:none}.bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><h1>Lockstep</h1><span id="record"></span><button class="quiet" id="leave" hidden>Garage</button><button class="quiet" id="help">Rules</button><button class="quiet" id="sound" aria-pressed="true">Sound on</button></header>
+<main>
+  <section id="garage" aria-label="Choose your bot">
+    <div class="stage" id="hero"></div>
+    <div class="pane">
+      <div id="about"></div>
+      <div id="picks"></div>
+      <div class="row"><div><label for="rival">Rival</label><select id="rival"></select></div>
+      <div><label for="level">Computer skill</label><select id="level"><option value="rookie">Rookie</option><option value="pro">Pro</option><option value="champion">Champion</option></select></div></div>
+      <p class="tri" id="tri"></p>
+      <button class="go" id="start">Fight</button>
+    </div>
+  </section>
+  <section id="fight" aria-label="Battle" hidden>
+    <div id="hud"><div class="side" id="h0"></div><div id="round"></div><div class="side r" id="h1"></div></div>
+    <div class="stage" id="ring">
+      <div class="bot" id="me"><div class="flip"></div></div><div class="bot" id="foe"><div class="flip"></div></div>
+      <canvas id="fx"></canvas><div class="card" id="cm"></div><div class="card" id="cf"></div>
+    </div>
+    <div id="dock"><p id="say" aria-live="polite"></p><div id="past"></div><div id="moves"></div>
+      <div id="end" hidden><h2 id="verdict"></h2><p id="recap"></p><div class="btns"><button class="go" id="again">Rematch</button><button class="quiet" id="swap">Change bots</button></div></div></div>
+  </section>
+</main>
+<dialog id="rules"><h2>How to play</h2><p>Both sides pick a move in secret. Then both moves happen at the same time. First bot to run out of armor loses.</p>
+  <h3>The moves</h3><ul id="movelist"></ul><div id="botinfo"></div>
+  <h3>Good to know</h3><ul><li>You gain 1 energy every round, and can hold 6.</li><li>Watch their energy: with less than 3 they can't Smash, and with less than 5 they can't use their special.</li><li>From round 13 the arena heats up and damages both bots more each round.</li><li>If both bots fall together, the one that had more armor before that round wins.</li></ul>
+  <button class="go" id="close">Got it</button></dialog>
+<script src="rules.js"></script><script src="ai.js"></script><script src="art.js"></script><script src="game.js"></script>
+</body>
+</html>
