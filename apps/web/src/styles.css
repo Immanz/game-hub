@@ -160,6 +160,8 @@ h2 {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  align-content: safe center;
+  overflow-y: auto;
   justify-content: center;
   gap: 1rem clamp(1.5rem, 7vw, 6rem);
   padding: 1rem;

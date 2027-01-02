@@ -11,6 +11,26 @@ function getSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
 }
 
 /**
+ * Asks Supabase whose login this is. Gives the player's id, or null when the login is not good, there is no
+ * answer, or the settings are missing. Never throws, and never logs the token.
+ */
+export async function findPlayerId(token: unknown): Promise<string | null> {
+  const config = getSupabaseConfig();
+  if (!config || typeof token !== 'string' || !/^[\w.-]{1,4096}$/.test(token)) return null;
+  try {
+    const response = await fetch(`${config.url}/auth/v1/user`, {
+      headers: { apikey: config.serviceRoleKey, Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    if (!response.ok) return null;
+    const { id } = (await response.json()) as { id?: unknown };
+    return typeof id === 'string' && /^[\da-f-]{36}$/i.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Persists a finished match and its player outcomes to Supabase (`matches` and `match_players`).
  * Safe no-op when `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is unset.
  *

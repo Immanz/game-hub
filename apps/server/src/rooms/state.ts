@@ -8,6 +8,8 @@ export const Player = schema(
     avatar: t.string(),
     bot: t.string(),
     ready: t.boolean().default(false),
+    /** False while this player's internet is gone and the seat is being held for them. */
+    connected: t.boolean().default(true),
   },
   'Player',
 );

@@ -1,5 +1,6 @@
 // The one lobby this app uses, connected to the match server.
 import { createLobby, serverAddress, type TokenStore } from './lobby.ts';
+import { loginToken } from './supabase.ts';
 
 export { explain } from './lobby.ts';
 
@@ -43,7 +44,7 @@ addEventListener('pagehide', () => {
   }
 });
 
-export const lobby = createLobby(address ?? location.origin, tokens);
+export const lobby = createLobby(address ?? location.origin, tokens, undefined, loginToken);
 export const createRoom = lobby.create;
 export const leaveRoom = lobby.leave;
 

@@ -1,20 +1,31 @@
 // Scrapfall, as the hub sees it: one React component that follows the contract in packages/shared.
 import { useEffect, useRef, useState } from 'react';
 import { create } from '@game-hub/shared/scrapfall';
-import type { BotId, Level } from '@game-hub/shared/scrapfall';
+import type { BotId, Level, State } from '@game-hub/shared/scrapfall';
 import type { HubGameProps } from '@game-hub/shared';
-import { Battle, ComputerOpponent, ServerOpponent, type Hud } from './battle.ts';
+import { Battle, ComputerOpponent, ServerOpponent, type Hud, type MatchLink } from './battle.ts';
 import { ICON } from './icons.ts';
 import { MOCK_SEED, MockServer, mockMode } from './mock.ts';
 import { TEAM, showArena } from './scene.ts';
 import { click, endSound } from './sound.ts';
 
-export type ScrapfallSettings = { seed: number; bots: [BotId, BotId]; level: Level };
+/** A practice battle against the computer. */
+export type ScrapfallSettings = { seed: number; bots: [BotId, BotId]; level: Level; online?: undefined };
+
+/** A match on the server. players must be in the same order as state.bots, so players[seat] is you. */
+export type OnlineSettings = {
+  online: { seat: number; state: State; secondsLeft: number; link: MatchLink };
+};
 
 /** The first version has one arena, as planned. */
 const ARENA = 0;
 
-function newBattle({ bots, seed, level }: ScrapfallSettings) {
+function newBattle(settings: ScrapfallSettings | OnlineSettings) {
+  if (settings.online) {
+    const { seat, state, secondsLeft, link } = settings.online;
+    return new Battle(state, new ServerOpponent(link), seat, secondsLeft);
+  }
+  const { bots, seed, level } = settings;
   const mock = import.meta.env.DEV ? mockMode(location.search) : null;
   const state = create(bots, mock ? MOCK_SEED : seed, ARENA);
   return new Battle(
@@ -29,13 +40,17 @@ export default function Scrapfall({
   settings,
   onGameEnd,
   onLeave,
-}: HubGameProps<ScrapfallSettings>) {
+}: HubGameProps<ScrapfallSettings | OnlineSettings>) {
   const stage = useRef<HTMLDivElement>(null);
   const [battle] = useState(() => newBattle(settings));
   const [hud, setHud] = useState<Hud>(() => battle.hud);
 
   useEffect(() => {
     battle.onChange = () => setHud(battle.hud);
+    // While developing, React makes a second battle and throws it away. This one must get the results.
+    battle.listen();
+    // Show what changed before this point, such as a result that came at once.
+    battle.onChange();
     const close = showArena(stage.current!, battle);
     return () => {
       battle.onChange = () => {};
@@ -46,7 +61,7 @@ export default function Scrapfall({
   const { winners } = hud;
   useEffect(() => {
     if (!winners) return;
-    endSound(winners.includes(0));
+    endSound(winners.includes(battle.seat));
     onGameEnd({
       matchId: roomId,
       winnerIds: winners.map((i) => players[i]!.id),
@@ -90,9 +105,9 @@ export default function Scrapfall({
 
       <div className="grid grid-cols-2 gap-3 px-3 pb-2">
         {hud.bots.map((bot, i) => (
-          <div key={i}>
+          <div key={bot.seat}>
             <p className="flex justify-between text-sm font-bold">
-              <span>{i ? `${players[i]!.name} (${bot.name})` : 'You'}</span>
+              <span>{i ? `${players[bot.seat]!.name} (${bot.name})` : 'You'}</span>
               <span className="tabular-nums">{bot.hp || 'Out'}</span>
             </p>
             <div className="mt-1 h-2 rounded-full bg-black/40">
