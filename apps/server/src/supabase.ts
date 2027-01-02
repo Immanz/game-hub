@@ -15,11 +15,11 @@ function getSupabaseClient(): SupabaseClient | null {
   return client;
 }
 
-export async function persistMatchResult(result: MatchResult): Promise<void> {
+export async function persistMatchResult(result: MatchResult): Promise<boolean> {
   const supabase = getSupabaseClient();
   if (!supabase) {
     console.log("[supabase] Skipped match persistence (missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY)");
-    return;
+    return true;
   }
 
   const { error } = await supabase.from("match_results").insert({
@@ -31,5 +31,22 @@ export async function persistMatchResult(result: MatchResult): Promise<void> {
 
   if (error) {
     console.error("[supabase] Failed to persist match result:", error.message);
+    return false;
+  }
+
+  return true;
+}
+
+export async function updateMatchCatchphrase(roomId: string, catchphrase: string): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  const { error } = await supabase
+    .from("match_results")
+    .update({ catchphrase })
+    .eq("room_id", roomId);
+
+  if (error) {
+    console.error("[supabase] Failed to update match catchphrase:", error.message);
   }
 }

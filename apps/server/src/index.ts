@@ -6,18 +6,60 @@ import {
   type GameState,
   type MatchResult,
   type TurnAction,
+  type TurnActionType,
   type TurnResolutionEvent,
 } from "@game-hub/shared";
-import { persistMatchResult } from "./supabase.js";
+import { persistMatchResult, updateMatchCatchphrase } from "./supabase.js";
+
+const VALID_ACTION_TYPES = new Set<TurnActionType>(["shoot", "move", "special", "skip"]);
+
+function parseTurnAction(
+  playerId: string,
+  turn: number,
+  payload: unknown
+): TurnAction | null {
+  if (!payload || typeof payload !== "object") return null;
+  const raw = payload as Record<string, unknown>;
+
+  if (typeof raw.type !== "string" || !VALID_ACTION_TYPES.has(raw.type as TurnActionType)) {
+    return null;
+  }
+  const type = raw.type as TurnActionType;
+
+  if (type === "skip") {
+    return { playerId, turn, type, aimAngleDeg: 0, power: 0 };
+  }
+
+  const aimAngleDeg = raw.aimAngleDeg ?? 0;
+  const power = raw.power ?? 0;
+  if (
+    typeof aimAngleDeg !== "number" ||
+    !Number.isFinite(aimAngleDeg) ||
+    typeof power !== "number" ||
+    !Number.isFinite(power)
+  ) {
+    return null;
+  }
+
+  return {
+    playerId,
+    turn,
+    type,
+    aimAngleDeg,
+    power: Math.max(0, Math.min(100, power)),
+  };
+}
 
 class BrawlRoom extends Room {
   private matchState!: GameState;
   private submittedActions = new Map<string, TurnAction>();
   private damageDealt = new Map<string, number>();
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
+  private turnDurationSec: number = GAME_CONSTANTS.DEFAULT_TURN_DURATION_SEC;
   private settingsFrozen = false;
   private lastResult: MatchResult | null = null;
   private resultPersisted = false;
+  private persistPromise: Promise<void> | null = null;
 
   onCreate(options: { roomId?: string; turnDurationSec?: number }) {
     this.matchState = {
@@ -27,10 +69,16 @@ class BrawlRoom extends Room {
       players: {},
     };
 
-    const turnDurationSec =
-      options.turnDurationSec ?? GAME_CONSTANTS.DEFAULT_TURN_DURATION_SEC;
+    const requestedDuration = options.turnDurationSec;
+    this.turnDurationSec =
+      typeof requestedDuration === "number" &&
+      Number.isFinite(requestedDuration) &&
+      requestedDuration >= 3 &&
+      requestedDuration <= 120
+        ? requestedDuration
+        : GAME_CONSTANTS.DEFAULT_TURN_DURATION_SEC;
 
-    this.onMessage("turn_action", (client: Client, payload: Partial<TurnAction>) => {
+    this.onMessage("turn_action", (client: Client, payload: unknown) => {
       if (this.matchState.phase !== "planning") return;
       const player = this.matchState.players[client.sessionId];
       if (!player || player.eliminated) return;
@@ -40,13 +88,11 @@ class BrawlRoom extends Room {
         return;
       }
 
-      const action: TurnAction = {
-        playerId: client.sessionId,
-        turn: this.matchState.turn,
-        type: payload.type ?? "skip",
-        aimAngleDeg: typeof payload.aimAngleDeg === "number" ? payload.aimAngleDeg : 0,
-        power: typeof payload.power === "number" ? Math.max(0, Math.min(100, payload.power)) : 0,
-      };
+      const action = parseTurnAction(client.sessionId, this.matchState.turn, payload);
+      if (!action) {
+        client.send("action_rejected", { reason: "invalid_payload", turn: this.matchState.turn });
+        return;
+      }
 
       this.submittedActions.set(client.sessionId, action);
       client.send("action_locked", { turn: this.matchState.turn, type: action.type });
@@ -56,24 +102,33 @@ class BrawlRoom extends Room {
       }
     });
 
-    this.onMessage("set_catchphrase", (client: Client, payload: { catchphrase?: string }) => {
+    this.onMessage("set_catchphrase", (client: Client, payload: unknown) => {
       if (this.matchState.phase !== "finished" || !this.lastResult) return;
       if (this.lastResult.winnerId !== client.sessionId) return;
+      if (!payload || typeof payload !== "object") return;
 
-      const trimmed = (payload.catchphrase ?? "").trim().slice(0, 120);
+      const raw = (payload as Record<string, unknown>).catchphrase;
+      if (typeof raw !== "string") return;
+
+      const trimmed = raw.trim().slice(0, 120);
       this.lastResult = { ...this.lastResult, catchphrase: trimmed || undefined };
       this.broadcast("match_finished", this.lastResult);
-      void this.persistOnce();
+
+      if (trimmed) {
+        void this.ensurePersisted().then(() =>
+          updateMatchCatchphrase(this.matchState.roomId, trimmed)
+        );
+      }
     });
 
     this.setMetadata({
       maxHealth: GAME_CONSTANTS.MAX_HEALTH,
       bounds: GAME_CONSTANTS.MAP_BOUNDS,
       phase: this.matchState.phase,
-      turnDurationSec,
+      turnDurationSec: this.turnDurationSec,
     });
 
-    this.startPlanningTimer(turnDurationSec);
+    this.startPlanningTimer(this.turnDurationSec);
   }
 
   onJoin(client: Client) {
@@ -93,11 +148,27 @@ class BrawlRoom extends Room {
   }
 
   async onDrop(client: Client) {
+    if (this.matchState.phase === "finished") return;
+
     try {
       await this.allowReconnection(client, 15);
     } catch {
-      delete this.matchState.players[client.sessionId];
+      const player = this.matchState.players[client.sessionId];
+      if (!player) return;
+
       this.submittedActions.delete(client.sessionId);
+
+      if (this.settingsFrozen) {
+        player.eliminated = true;
+        const remaining = Object.values(this.matchState.players).filter((p) => !p.eliminated);
+        if (remaining.length <= 1) {
+          this.finishMatch(remaining[0]?.id ?? null);
+          return;
+        }
+      } else {
+        delete this.matchState.players[client.sessionId];
+      }
+
       if (this.matchState.phase === "planning" && this.allActivePlayersSubmitted()) {
         this.resolveCurrentTurn();
       }
@@ -109,12 +180,72 @@ class BrawlRoom extends Room {
       clearTimeout(this.turnTimer);
       this.turnTimer = null;
     }
+    if (this.lastResult && !this.resultPersisted) {
+      void this.ensurePersisted();
+    }
   }
 
-  private async persistOnce() {
-    if (!this.lastResult || this.resultPersisted) return;
-    this.resultPersisted = true;
-    await persistMatchResult(this.lastResult);
+  private ensurePersisted(): Promise<void> {
+    if (!this.lastResult || this.resultPersisted) {
+      return this.persistPromise ?? Promise.resolve();
+    }
+    if (this.persistPromise) {
+      return this.persistPromise;
+    }
+
+    const snapshot = this.lastResult;
+    this.persistPromise = persistMatchResult(snapshot)
+      .then((ok) => {
+        if (ok) {
+          this.resultPersisted = true;
+        }
+      })
+      .finally(() => {
+        this.persistPromise = null;
+      });
+    return this.persistPromise;
+  }
+
+  private finishMatch(winnerId: string | null) {
+    if (this.lastResult) return;
+    if (this.turnTimer) {
+      clearTimeout(this.turnTimer);
+      this.turnTimer = null;
+    }
+
+    this.matchState.phase = "finished";
+    const allIds = Object.keys(this.matchState.players);
+    const placements = allIds
+      .map((id) => ({
+        playerId: id,
+        damageDealt: this.damageDealt.get(id) ?? 0,
+      }))
+      .sort((a, b) => {
+        if (winnerId !== null) {
+          if (a.playerId === winnerId) return -1;
+          if (b.playerId === winnerId) return 1;
+        }
+        return b.damageDealt - a.damageDealt;
+      })
+      .map((entry, idx) => ({
+        playerId: entry.playerId,
+        rank: winnerId === null ? 1 : entry.playerId === winnerId ? 1 : idx + 1,
+        damageDealt: entry.damageDealt,
+      }));
+
+    const result: MatchResult = {
+      roomId: this.matchState.roomId,
+      winnerId,
+      placements,
+    };
+
+    this.lastResult = result;
+    this.setMetadata({
+      ...(this.metadata ?? {}),
+      phase: this.matchState.phase,
+    });
+    this.broadcast("match_finished", result);
+    void this.ensurePersisted();
   }
 
   private allActivePlayersSubmitted(): boolean {
@@ -128,6 +259,7 @@ class BrawlRoom extends Room {
   private startPlanningTimer(durationSec: number) {
     if (this.turnTimer) clearTimeout(this.turnTimer);
     this.turnTimer = setTimeout(() => {
+      if (this.matchState.phase !== "planning") return;
       for (const player of Object.values(this.matchState.players)) {
         if (!player.eliminated && !this.submittedActions.has(player.id)) {
           this.submittedActions.set(player.id, {
@@ -258,27 +390,7 @@ class BrawlRoom extends Room {
     // 4. Check win / finish condition
     const remaining = Object.values(this.matchState.players).filter((p) => !p.eliminated);
     if (remaining.length <= 1) {
-      this.matchState.phase = "finished";
-      const winnerId = remaining[0]?.id ?? null;
-      const allIds = Object.keys(this.matchState.players);
-      const result: MatchResult = {
-        roomId: this.matchState.roomId,
-        winnerId,
-        placements: allIds
-          .map((id) => ({
-            playerId: id,
-            rank: id === winnerId ? 1 : 2,
-            damageDealt: this.damageDealt.get(id) ?? 0,
-          }))
-          .sort((a, b) => a.rank - b.rank),
-      };
-      this.lastResult = result;
-      this.setMetadata({
-        ...(this.metadata ?? {}),
-        phase: this.matchState.phase,
-      });
-      this.broadcast("match_finished", result);
-      void this.persistOnce();
+      this.finishMatch(remaining[0]?.id ?? null);
       return;
     }
 
@@ -289,7 +401,7 @@ class BrawlRoom extends Room {
       ...(this.metadata ?? {}),
       phase: this.matchState.phase,
     });
-    this.startPlanningTimer(GAME_CONSTANTS.DEFAULT_TURN_DURATION_SEC);
+    this.startPlanningTimer(this.turnDurationSec);
   }
 }
 
