@@ -2,7 +2,7 @@
 {
   // Must be the same as the project's name on Cloudflare.
   "name": "game-hub",
-  "compatibility_date": "2027-01-02",
+  "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./apps/web/dist",
     // Invite links such as /room/abc are not files, so they open the app.
