@@ -4,15 +4,20 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 import {
   GAME_CONSTANTS,
   type GameState,
+  type MatchResult,
   type TurnAction,
   type TurnResolutionEvent,
 } from "@game-hub/shared";
+import { persistMatchResult } from "./supabase.js";
 
 class BrawlRoom extends Room {
   private matchState!: GameState;
   private submittedActions = new Map<string, TurnAction>();
+  private damageDealt = new Map<string, number>();
   private turnTimer: ReturnType<typeof setTimeout> | null = null;
   private settingsFrozen = false;
+  private lastResult: MatchResult | null = null;
+  private resultPersisted = false;
 
   onCreate(options: { roomId?: string; turnDurationSec?: number }) {
     this.matchState = {
@@ -30,7 +35,6 @@ class BrawlRoom extends Room {
       const player = this.matchState.players[client.sessionId];
       if (!player || player.eliminated) return;
 
-      // Duplicate-action guard for the current turn
       if (this.submittedActions.has(client.sessionId)) {
         client.send("action_rejected", { reason: "duplicate_action", turn: this.matchState.turn });
         return;
@@ -50,6 +54,16 @@ class BrawlRoom extends Room {
       if (this.allActivePlayersSubmitted()) {
         this.resolveCurrentTurn();
       }
+    });
+
+    this.onMessage("set_catchphrase", (client: Client, payload: { catchphrase?: string }) => {
+      if (this.matchState.phase !== "finished" || !this.lastResult) return;
+      if (this.lastResult.winnerId !== client.sessionId) return;
+
+      const trimmed = (payload.catchphrase ?? "").trim().slice(0, 120);
+      this.lastResult = { ...this.lastResult, catchphrase: trimmed || undefined };
+      this.broadcast("match_finished", this.lastResult);
+      void this.persistOnce();
     });
 
     this.setMetadata({
@@ -75,6 +89,7 @@ class BrawlRoom extends Room {
       hp: GAME_CONSTANTS.MAX_HEALTH,
       eliminated: false,
     };
+    this.damageDealt.set(client.sessionId, 0);
   }
 
   async onDrop(client: Client) {
@@ -94,6 +109,12 @@ class BrawlRoom extends Room {
       clearTimeout(this.turnTimer);
       this.turnTimer = null;
     }
+  }
+
+  private async persistOnce() {
+    if (!this.lastResult || this.resultPersisted) return;
+    this.resultPersisted = true;
+    await persistMatchResult(this.lastResult);
   }
 
   private allActivePlayersSubmitted(): boolean {
@@ -122,6 +143,11 @@ class BrawlRoom extends Room {
     }, durationSec * 1000);
   }
 
+  private isOutOfBounds(x: number, y: number): boolean {
+    const { minX, maxX, minY, maxY } = GAME_CONSTANTS.MAP_BOUNDS;
+    return x < minX || x > maxX || y < minY || y > maxY;
+  }
+
   private resolveCurrentTurn() {
     if (this.turnTimer) {
       clearTimeout(this.turnTimer);
@@ -132,16 +158,131 @@ class BrawlRoom extends Room {
     const actions = Array.from(this.submittedActions.values());
     this.submittedActions.clear();
 
+    const projectilePath: Array<{ x: number; y: number }> = [];
+    const hits: TurnResolutionEvent["hits"] = [];
+    const eliminations: string[] = [];
+
+    // 1. Movement phase
+    for (const action of actions) {
+      const actor = this.matchState.players[action.playerId];
+      if (!actor || actor.eliminated || action.type !== "move") continue;
+
+      const rad = (action.aimAngleDeg * Math.PI) / 180;
+      const dist = (action.power / 100) * 140;
+      actor.x += Math.cos(rad) * dist;
+      actor.y += Math.sin(rad) * dist;
+
+      if (this.isOutOfBounds(actor.x, actor.y)) {
+        actor.eliminated = true;
+        eliminations.push(actor.id);
+      }
+    }
+
+    // 2. Attack / Special projectile resolution
+    for (const action of actions) {
+      const actor = this.matchState.players[action.playerId];
+      if (!actor || actor.eliminated) continue;
+      if (action.type !== "shoot" && action.type !== "special") continue;
+
+      const isSpecial = action.type === "special";
+      const rad = (action.aimAngleDeg * Math.PI) / 180;
+      const speed = (action.power / 100) * (isSpecial ? 22 : 18);
+      const baseDamage = isSpecial ? 32 : 22;
+      const knockbackMag = isSpecial ? 85 : 55;
+
+      let px = actor.x;
+      let py = actor.y;
+      let vx = Math.cos(rad) * speed;
+      let vy = Math.sin(rad) * speed - (isSpecial ? 2 : 4);
+      const gravity = 0.35;
+
+      for (let step = 0; step < 60; step++) {
+        px += vx;
+        py += vy;
+        vy += gravity;
+        projectilePath.push({ x: Math.round(px), y: Math.round(py) });
+
+        if (this.isOutOfBounds(px, py)) break;
+
+        let hitTarget = false;
+        for (const target of Object.values(this.matchState.players)) {
+          if (target.id === actor.id || target.eliminated) continue;
+          const dx = target.x - px;
+          const dy = target.y - py;
+          if (dx * dx + dy * dy <= 36 * 36) {
+            const kbX = Math.cos(rad) * knockbackMag;
+            const kbY = Math.sin(rad) * knockbackMag;
+
+            target.hp = Math.max(0, target.hp - baseDamage);
+            target.x += kbX;
+            target.y += kbY;
+
+            this.damageDealt.set(
+              actor.id,
+              (this.damageDealt.get(actor.id) ?? 0) + baseDamage
+            );
+
+            hits.push({
+              targetId: target.id,
+              damage: baseDamage,
+              knockbackX: Math.round(kbX),
+              knockbackY: Math.round(kbY),
+            });
+
+            if (target.hp <= 0 || this.isOutOfBounds(target.x, target.y)) {
+              target.eliminated = true;
+              if (!eliminations.includes(target.id)) {
+                eliminations.push(target.id);
+              }
+            }
+
+            hitTarget = true;
+            break;
+          }
+        }
+        if (hitTarget) break;
+      }
+    }
+
     const event: TurnResolutionEvent = {
       turn: this.matchState.turn,
-      projectilePath: [],
-      hits: [],
-      eliminations: [],
+      projectilePath,
+      hits,
+      eliminations,
     };
 
+    // 3. Playback broadcast
     this.matchState.phase = "playback";
     this.broadcast("turn_resolved", { actions, event, state: this.matchState });
 
+    // 4. Check win / finish condition
+    const remaining = Object.values(this.matchState.players).filter((p) => !p.eliminated);
+    if (remaining.length <= 1) {
+      this.matchState.phase = "finished";
+      const winnerId = remaining[0]?.id ?? null;
+      const allIds = Object.keys(this.matchState.players);
+      const result: MatchResult = {
+        roomId: this.matchState.roomId,
+        winnerId,
+        placements: allIds
+          .map((id) => ({
+            playerId: id,
+            rank: id === winnerId ? 1 : 2,
+            damageDealt: this.damageDealt.get(id) ?? 0,
+          }))
+          .sort((a, b) => a.rank - b.rank),
+      };
+      this.lastResult = result;
+      this.setMetadata({
+        ...(this.metadata ?? {}),
+        phase: this.matchState.phase,
+      });
+      this.broadcast("match_finished", result);
+      void this.persistOnce();
+      return;
+    }
+
+    // 5. Advance to next planning turn
     this.matchState.turn += 1;
     this.matchState.phase = "planning";
     this.setMetadata({
