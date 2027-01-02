@@ -6,7 +6,7 @@
    - `20270101000100_room_phrases.sql` lets signed-in players send quick phrases in a room.
 3. Open **Authentication**, then the sign-in settings, and turn on **anonymous sign-ins**. This lets people play as guests.
 4. Open **Realtime**, then **Settings**, and turn off **Allow public access**. Without this, anyone with the public key can use public channels, which skip our rules. Saving disconnects everyone for a moment, so do it before people play.
-5. Open the **API keys** page. Copy `.env.example` to `apps/web/.env` and fill in the project address and the public key (`sb_publishable_...`, or the older `anon` key).
+5. Open the **API keys** page. Copy `apps/web/.env.example` to `apps/web/.env` and fill in the project address and the public key (`sb_publishable_...`, or the older `anon` key).
 6. Restart `pnpm dev`. Save your profile in the app, then look for it in the `profiles` table.
 
 The **secret** key (`sb_secret_...` or `service_role`) can change everything. It belongs only in `apps/server/.env` and in the server host's settings. Never put it in `apps/web`, in chat or on GitHub.

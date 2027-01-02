@@ -2,7 +2,7 @@
 
 **Who:** Gujjar. What is finished and what is left in the hub and social part. Last updated on 2 January 2027.
 
-**In short:** everything that does not need online matches is built and merged into `main`. The biggest piece left is connecting rooms to online matches, with a rematch. It waits for the match server.
+**In short:** everything that does not need online matches is built and merged. Supabase is checked, and the app is ready to go online. The two-player battle waits for the match server.
 
 ## Completed
 
@@ -27,30 +27,65 @@ Files without a folder are in `apps/web/src/hub`.
 - Rooms and quick phrases on real phones, on home Wi-Fi.
 - Joining, getting ready and coming back after a drop, on a slow test connection.
 
+## New tasks from the team plan (2 January 2027)
+
+### 1. Supabase matches what the server saves: ✅ done
+
+- The server saves to `matches` and `match_players`. Both tables exist with the right columns, and they are linked to `profiles`.
+- There is no `match_results` table. An older version of the server used that name, with a catchphrase and placements. The server in `main` does not.
+- Guest login, profiles, the safety rules and quick phrases passed on the real project.
+- Presence (who is here) is not used from Supabase. The match server already knows who is in a room.
+- Still open: a real save. Arain has to try it with the secret key.
+
+### 2. Two-player test: ⚠️ works up to the match
+
+| Step                                                               | Result                                     |
+| ------------------------------------------------------------------ | ------------------------------------------ |
+| Make a room and share the link                                     | ✅                                         |
+| A new player opens the link, picks a name and lands in the room    | ✅                                         |
+| Guest login and quick phrases                                      | ✅                                         |
+| Both press Ready                                                   | ✅                                         |
+| The battle opens for both players                                  | ❌ The match server does not start a match |
+| The battle, result screen and **Play again**, against the computer | ✅                                         |
+| Online result screen and rematch                                   | ❌ Waits for the online match              |
+
+This was done with the finished build in two browser tabs.
+
+### 3. Ready to go online: ✅ prepared, not online yet
+
+- `apps/web/.env.example` lists the app's settings.
+- The finished build works, and opens offline in Chrome with the server turned off.
+- On a web address without a match server, rooms now say so instead of trying forever.
+- The steps are in [Put the app online](go-online.md). They need Gujjar's own Cloudflare account.
+- All hub work so far is merged into `main`.
+
 ## Left to do
 
-| Task                                                                        | Waiting for                                                   |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Start the online match when both players are ready                          | Arain's online match, and Furqan's battle screen accepting it |
-| Show the after-match screen for online matches                              | The same                                                      |
-| Online rematch: **Play again**, "Waiting for your friend", then a new match | Online matches, and the team agreeing on the messages         |
-| Pick one design and remove the other three                                  | Gujjar                                                        |
-| Test opening without internet on a real phone                               | The app being on a real web address                           |
+| Task                                               | Waiting for                                           |
+| -------------------------------------------------- | ----------------------------------------------------- |
+| Make the Cloudflare project                        | Gujjar                                                |
+| Open the online battle when both players are ready | The online match, and a way to connect the game to it |
+| Online result screen and rematch                   | The same, and the team agreeing on the messages       |
+| Pick the final design                              | Gujjar                                                |
 
-Nobody has this one yet: putting the app and the server online.
+## For Arain: the match code that went missing
 
-## What the hub needs from the match server
+The team plan says the turn engine is done, but it is not in `main`. It was built, and then replaced when `server/colyseus-bootstrap` was joined with `main`. Nothing is lost. It is still in the history:
 
-The message types are in `packages/shared/src/messages.ts`.
+```bash
+git show 27465b1:apps/server/src/index.ts
+```
 
-1. When both players are ready, send `matchStart`. Today the server only stores who is ready.
-2. Handle `lockIn`, and send `turnResult` and `matchOver`.
-3. Hold a dropped player's seat for a while. Today the seat is free as soon as the connection drops. Gujjar's [pull request 2](https://github.com/Immanz/game-hub/pull/2) has an idea for this.
-4. Keep the room open after `matchOver`, so the players can have a rematch.
+It has a turn timer, a default move, reconnecting for 15 seconds, and saving the result. It cannot be copied back as it is, because it uses its own fighting rules and other message names:
 
-## To agree as a team
+| Old server (`BrawlRoom`)    | `main` and Furqan's battle screen                   |
+| --------------------------- | --------------------------------------------------- |
+| Room `brawl_room`           | Room `scrapfall`                                    |
+| `turn_action`               | `lockIn`                                            |
+| `turn_resolved`             | `turnResult`                                        |
+| `match_finished`            | `matchOver`                                         |
+| Its own rules in the server | The shared rules in `packages/shared/src/scrapfall` |
 
-These change `packages/shared`, so all three of us need to say yes first.
+The quickest way: move the timer, default move, reconnecting and saving into `ScrapfallRoom`, and play each turn with the shared rules. Furqan's `mock.ts` already shows how a server plays a turn.
 
-- **Rematch:** the phone sends `rematch`. When both players have sent it, the server sends `matchStart` again.
-- **Saving results:** the server does not know which Supabase account a player has. The phone has to send proof of its guest login when it joins, and the server has to check it.
+What we still have to agree on is in the [team check](team-check.md#to-agree-as-a-team).
