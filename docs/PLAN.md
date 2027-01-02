@@ -32,13 +32,14 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [x] Four designs for the hub to choose from ([see them](designs.md))
 - [x] The room joins again by itself after the internet drops
 - [x] Supabase: guest login, online profiles, and quick phrases in a room
+- [x] Rooms and quick phrases tried on real phones at home
 - [x] The app opens without internet after the first visit
 
 ## Next
 
 - [ ] Pick one of the four designs
 - [ ] Put the app online so the team can open it with a link
-- [ ] Play it on real phones and fix what feels bad
+- [ ] Play whole battles on real phones and fix what feels bad
 - [ ] Choose what makes Scrapfall different
 - [ ] Online match: secret moves, one result for both phones, a 30 second limit
 - [ ] Hold a dropped player's seat on the match server
