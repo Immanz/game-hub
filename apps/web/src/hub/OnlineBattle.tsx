@@ -8,7 +8,11 @@ import { lobby } from './rooms.ts';
 import { go } from './router.ts';
 
 // Phaser is large, so it is only downloaded when a battle starts.
-const Scrapfall = lazy(() => import('../games/scrapfall/index.tsx'));
+const loadGame = () => import('../games/scrapfall/index.tsx');
+const Scrapfall = lazy(loadGame);
+
+/** Download the game while the players are still in the lobby, so nobody loses time to choose. */
+export const prepareBattle = () => void loadGame().catch(() => {});
 
 type Props = {
   roomId: string;
@@ -44,11 +48,11 @@ export function OnlineBattle({ roomId, myName, match, friend, askedAgain, reconn
   const note = !friend
     ? `${rival} left.`
     : !friend.connected
-      ? `${rival} lost connection.`
+      ? `${friend.name} lost connection.`
       : askedAgain
-        ? `Waiting for ${rival}.`
+        ? `Waiting for ${friend.name}.`
         : friend.ready
-          ? `${rival} wants to play again!`
+          ? `${friend.name} wants to play again!`
           : '';
 
   return (

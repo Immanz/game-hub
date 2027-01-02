@@ -68,10 +68,12 @@ async function bothReady(t: TestContext, delay: number) {
   const id = (await ana.lobby.create(ana.me))!;
   ben.lobby.enter(id, ben.me);
   await until('both see each other', () => ana.view().seats.length + ben.view().seats.length === 4);
+  const room = matchMaker.getLocalRoomById(id) as unknown as ScrapfallRoom;
+  room.maxMessagesPerSecond = 1000; // These phones play much faster than people.
   ana.lobby.setReady(true);
   ben.lobby.setReady(true);
   await until('the match starts', () => ana.view().match && ben.view().match);
-  return { ana, ben, room: matchMaker.getLocalRoomById(id) as unknown as ScrapfallRoom };
+  return { ana, ben, room };
 }
 
 async function finish(...phones: Phone[]) {

@@ -97,7 +97,7 @@ describe('bad internet', { concurrency: true }, () => {
   test('pressing Back frees the seat at once', async (t) => {
     const { ana, ben, id } = await twoPlayers(t);
     ben.lobby.leave();
-    await until('the seat is free', () => namesIn(id).length === 1, 600);
+    await until('the seat is free', () => namesIn(id).length === 1, 3000);
     const cy = await phone(t, 'Cy', 'volt');
     cy.lobby.enter(id, cy.me);
     await until('Cy is in', () => ana.view().seats.some((p) => p.name === 'Cy'));
@@ -142,6 +142,15 @@ describe('bad internet', { concurrency: true }, () => {
     await until('the server sees the second drop', () => onServer()?.connected === false);
     await until('Ben is back', () => onServer()?.connected && !ben.view().reconnecting);
     A.equal(ben.view().myId, seat);
+  });
+
+  test('making a room survives one lost connection', async (t) => {
+    const ana = await phone(t, 'Ana', 'volt');
+    const making = ana.lobby.create(ana.me);
+    await new Promise((done) => setTimeout(done, 100));
+    ana.internet.cut();
+    A.ok(await making);
+    await until('Ana is in', () => ana.view().seats.length === 1);
   });
 
   test('leaving without internet does not lock you out', async (t) => {

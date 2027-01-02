@@ -2,7 +2,7 @@
 
 **Who:** Furqan. What is finished and what is left in Scrapfall's game client. Last updated on 2 January 2027.
 
-**In short:** the battle screen can now play a turn result that comes from a server. It was tried with a pretend server, because the real one does not send results yet.
+**In short:** the battle screen plays online matches from both seats. It still has to be tried on real phones.
 
 ## Done on 2 January 2027
 
@@ -24,23 +24,21 @@ The arena, bots, aiming, shots and practice battles were there before today.
 - Whole battles played by a script: practice, the mock, and the mock that disagrees. The phone matched the server after every turn.
 - One turn in a browser at phone size, with the mock that disagrees.
 
-Not tested on a real phone. The script was temporary, so the project has no permanent test for this yet.
+Not tested on a real phone.
+
+## Suggested by Gujjar, for Furqan to check
+
+Built so that online matches could be tried. Please change what you want.
+
+- The second player sees their own bot as **You**, first and in their own color.
+- The screen can start in the middle of a match, with the right time left.
+- A turn that the server already played is shown straight away, for example after the phone slept.
+- Lasting tests are in `apps/web/test/battle.test.ts`.
 
 ## Left to do
 
-| Task                                            | Waiting for                                         |
-| ----------------------------------------------- | --------------------------------------------------- |
-| Merge the mock turn result                      | The pull request                                    |
-| Show the battle correctly for the second player | The team agreeing on a seat number                  |
-| Send a move again when no answer arrives        | The real connection to the match server             |
-| Play against the real match server              | Arain's online match, and how the hub passes it on  |
-| A permanent test for server turns               | Gujjar's OK, because it would go in `apps/web/test` |
-| Try it on a real phone                          | Nobody                                              |
-
-## To agree as a team
-
-These change `packages/shared`, so all three of us need to say yes first.
-
-- **Seat number:** `matchStart` should say whether you are bot 0 or bot 1.
-- **Time left:** the phone needs to know when the turn ends, also after it reconnects.
-- **Online connection:** `HubGameProps` needs a way for a game to send a move and receive a result.
+| Task                                                          | Waiting for |
+| ------------------------------------------------------------- | ----------- |
+| Check the changes above                                       | Furqan      |
+| Try it on a real phone                                        | Nobody      |
+| A bigger arena on a phone held sideways. It is very small now | Nobody      |

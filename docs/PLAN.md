@@ -34,6 +34,10 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [x] Supabase: guest login, online profiles, and quick phrases in a room
 - [x] Rooms and quick phrases tried on real phones at home
 - [x] The app opens without internet after the first visit
+- [x] Online match: secret moves, one result for both phones, a 30 second limit
+- [x] Hold a dropped player's seat on the match server
+- [x] Online rematch
+- [x] Coming back in the middle of an online match
 
 ## Next
 
@@ -41,10 +45,6 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [ ] Put the app online so the team can open it with a link
 - [ ] Play whole battles on real phones and fix what feels bad
 - [ ] Choose what makes Scrapfall different
-- [ ] Online match: secret moves, one result for both phones, a 30 second limit
-- [ ] Hold a dropped player's seat on the match server
-- [ ] Online rematch
-- [ ] Coming back in the middle of an online match
 - [ ] Friends, block and report
 - [ ] Bhabhi Thulla (write down our house rules first), then a color-matching card game
 

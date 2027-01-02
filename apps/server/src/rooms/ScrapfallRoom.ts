@@ -2,6 +2,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { Room, type Client, type Delayed } from 'colyseus';
 import {
   MAX_PLAYERS,
+  SHOW_SECONDS,
   TURN_SECONDS,
   cleanAvatar,
   cleanName,
@@ -13,8 +14,6 @@ import { findPlayerId, persistMatchResult } from '../supabase.ts';
 import { Match } from './match.ts';
 import { Player, ScrapfallState } from './state.ts';
 
-/** Phones first show the moves (about 1 s) and let the explosions finish (about 1.5 s). Then their clock starts. */
-const SHOW_SECONDS = 2.5;
 /** At zero a phone locks in by itself. Slow internet gets this much longer to deliver that. */
 const GRACE_SECONDS = 5;
 const SAVE_TRIES = 4;
@@ -49,6 +48,7 @@ export class ScrapfallRoom extends Room<{ state: ScrapfallState }> {
   private turnTimer: Delayed | null = null;
   private turnEndsAt = 0;
   private closing: Delayed | null = null;
+  private shuttingDown = false;
 
   messages = {
     ready: (client: Client, message: unknown) => {
@@ -92,6 +92,12 @@ export class ScrapfallRoom extends Room<{ state: ScrapfallState }> {
     this.tokens.set(client.sessionId, client.reconnectionToken);
   }
 
+  /** The server stops, for example for an update. That throws everyone out, but nobody lost. */
+  onBeforeShutdown() {
+    this.shuttingDown = true;
+    super.onBeforeShutdown();
+  }
+
   /** The connection broke. Nobody pressed Back, so keep the seat for a while. */
   onDrop(client: Client) {
     const player = this.state.players.get(client.sessionId);
@@ -127,6 +133,8 @@ export class ScrapfallRoom extends Room<{ state: ScrapfallState }> {
   onLeave(client: Client) {
     const { match } = this;
     this.state.players.delete(client.sessionId);
+    // Being ready was for playing against the one who left.
+    for (const player of this.state.players.values()) player.ready = false;
     if (match && !match.over && match.players.includes(client.sessionId)) {
       const stayed = match.players.flatMap((id, seat) => (this.state.players.has(id) ? [seat] : []));
       match.end(stayed, true);
@@ -189,7 +197,9 @@ export class ScrapfallRoom extends Room<{ state: ScrapfallState }> {
     this.state.phase = 'lobby';
     for (const player of this.state.players.values()) player.ready = false;
     void this.unlock();
-    void this.save(match);
+    // With nobody here, there is no fair winner to remember.
+    const somebodyHere = [...this.state.players.values()].some((player) => player.connected);
+    if (somebodyHere && !this.shuttingDown) void this.save(match);
   }
 
   /** Runs beside the room, which never waits for it. Only matches between two logged-in players are saved. */

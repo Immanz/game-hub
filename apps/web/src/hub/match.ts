@@ -1,6 +1,12 @@
 // One online match, seen from this phone. It keeps the battle screen in step with the match server when
 // messages arrive twice, late, or not at all. No React and no browser page in here, so tests can run it.
-import { TURN_SECONDS, type ClientMessages, type MatchOver, type MatchStart } from '@game-hub/shared';
+import {
+  SHOW_SECONDS,
+  TURN_SECONDS,
+  type ClientMessages,
+  type MatchOver,
+  type MatchStart,
+} from '@game-hub/shared';
 import type { TurnResult } from '@game-hub/shared';
 import type { State } from '@game-hub/shared/scrapfall';
 
@@ -14,39 +20,58 @@ export type BattleStart = {
   players: string[];
   state: State;
   secondsLeft: number;
-  link: { lockIn(move: Move): void; onTurnResult: (result: TurnResult) => void };
+  link: {
+    lockIn(move: Move): void;
+    onTurnResult: (result: TurnResult, arrivedAt?: number) => void;
+    onBegin(round: number): void;
+  };
 };
-
-/** After a restart nobody tells us the time left, so choose quickly. The server has the last word. */
-const HURRY = TURN_SECONDS / 2;
 
 export function createMatch(first: MatchStart, send: (move: Move) => void, onRestart: () => void) {
   let restarts = 0;
   /** The round the screen is playing or choosing for. */
   let round = first.state.round;
   let newest: TurnResult | null = first.last;
+  let newestAt = Date.now();
   /** The move the server may not have yet. */
   let pending: Move | null = null;
 
-  const begin = (state: State, secondsLeft: number): BattleStart => ({
-    key: `${first.matchId}:${restarts}`,
-    matchId: first.matchId,
-    seat: first.seat,
-    players: first.players,
-    state,
-    secondsLeft,
-    link: {
+  /** The time left after the newest turn. Showing that turn took time too, so this is a little too short. */
+  const timeLeft = () => SHOW_SECONDS + TURN_SECONDS - (Date.now() - newestAt) / 1000;
+
+  /** The screen is at this round. Give it what it missed. Later, because it may still be starting. */
+  const catchUp = (link: BattleStart['link'], at: number) =>
+    setTimeout(() => {
+      if (!newest || newest.round < at || battle.link !== link) return;
+      if (newest.round === at) link.onTurnResult(newest, newestAt);
+      else restart(newest.state, timeLeft());
+    });
+
+  const begin = (state: State, seconds: number): BattleStart => {
+    // Loading the game can take a while on slow internet, and the server does not wait for that.
+    const endsAt = Date.now() + Math.min(TURN_SECONDS, seconds) * 1000;
+    const link: BattleStart['link'] = {
       lockIn(move) {
         // This turn is already over, for example because the phone was asleep.
-        if (newest && newest.round === move.round)
-          return void setTimeout(() => battle.link.onTurnResult(newest!));
-        if (newest && newest.round > move.round) return restart(newest.state, HURRY);
+        if (newest && newest.round >= move.round) return void catchUp(link, move.round);
         pending = move;
         send(move);
       },
       onTurnResult() {},
-    },
-  });
+      onBegin: (at) => void catchUp(link, at),
+    };
+    return {
+      key: `${first.matchId}:${restarts}`,
+      matchId: first.matchId,
+      seat: first.seat,
+      players: first.players,
+      state,
+      get secondsLeft() {
+        return Math.max(1, (endsAt - Date.now()) / 1000);
+      },
+      link,
+    };
+  };
   let battle = begin(first.state, first.secondsLeft);
 
   /** The screen missed a turn, so there is no way to animate to where we are now. */
@@ -61,7 +86,8 @@ export function createMatch(first: MatchStart, send: (move: Move) => void, onRes
   function result(turn: TurnResult) {
     if (newest && turn.round <= newest.round) return;
     newest = turn;
-    if (turn.round > round) return restart(turn.state, HURRY);
+    newestAt = Date.now();
+    if (turn.round > round) return restart(turn.state, timeLeft());
     round = turn.round + 1;
     pending = null;
     battle.link.onTurnResult(turn);
@@ -81,6 +107,7 @@ export function createMatch(first: MatchStart, send: (move: Move) => void, onRes
       if (missed && now.secondsLeft < TURN_SECONDS) {
         // Time is already running, so go straight to choosing. Watching first would show a wrong clock.
         newest = now.last;
+        newestAt = Date.now();
         return restart(now.state, now.secondsLeft);
       }
       if (now.last) result(now.last);

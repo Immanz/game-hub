@@ -11,11 +11,11 @@ import type {
   WeaponKey,
   World,
 } from '@game-hub/shared/scrapfall';
-import { TURN_SECONDS } from '@game-hub/shared';
+import { SHOW_SECONDS, TURN_SECONDS } from '@game-hub/shared';
 import type { ClientMessages, TurnResult } from '@game-hub/shared';
 
 /** Everyone's moves for a turn. A match server also sends the battle after them. */
-export type Reveal = { choices: (Choice | null)[]; state?: State };
+export type Reveal = { choices: (Choice | null)[]; state?: State; arrivedAt?: number };
 
 /** Where the other player's moves come from: the computer, or a match server. */
 export interface Opponent {
@@ -49,7 +49,10 @@ export class ComputerOpponent implements Opponent {
 /** The line to a match server. The hub has the real one, and mock.ts a pretend one. */
 export interface MatchLink {
   lockIn(message: ClientMessages['lockIn']): void;
-  onTurnResult: (result: TurnResult) => void;
+  /** arrivedAt is for a result that had to wait for the screen. */
+  onTurnResult: (result: TurnResult, arrivedAt?: number) => void;
+  /** The screen is ready for the result of this round. It may have arrived already. */
+  onBegin?(round: number): void;
 }
 
 export class ServerOpponent implements Opponent {
@@ -62,23 +65,25 @@ export class ServerOpponent implements Opponent {
     this.link = link;
   }
   listen(early: () => void) {
-    this.link.onTurnResult = ({ round, choices, state }) => {
+    this.link.onTurnResult = ({ round, choices, state }, arrivedAt = Date.now()) => {
       // Bad internet can deliver a result twice or late. Only the round being played counts.
       if (round !== this.round) return;
       this.round = 0;
       if (this.waiting) {
-        this.waiting({ choices, state });
+        this.waiting({ choices, state, arrivedAt });
         this.waiting = null;
       } else {
         // The server's time ran out before we locked in, for example while the phone was asleep.
-        this.result = { choices, state };
+        this.result = { choices, state, arrivedAt };
         early();
       }
     };
+    if (this.round) this.link.onBegin?.(this.round);
   }
   begin(world: World) {
     this.round = world.s.round;
     this.result = null;
+    this.link.onBegin?.(this.round);
   }
   async reveal(mine: Choice) {
     // Already played: there is nothing left to send.
@@ -127,6 +132,8 @@ export class Battle {
   private clock = TURN_SECONDS;
   /** Online, the time when the turn ends. The server's clock goes on while the phone sleeps. */
   private endsAt: number | null = null;
+  /** When the server's answer came. Its clock for the next turn started then. */
+  private arrivedAt = 0;
   private hold = 0;
   private spare = 0;
   private heard = 0;
@@ -210,12 +217,13 @@ export class Battle {
     if (this.phase !== 'plan') return;
     this.phase = 'waiting';
     this.onChange();
-    const { choices, state } = await this.opponent.reveal({
+    const { choices, state, arrivedAt } = await this.opponent.reveal({
       w: this.weapon,
       ...(WEAPONS[this.weapon].aim ? this.shot : {}),
     });
     this.choices = choices;
     this.truth = state ?? null;
+    this.arrivedAt = arrivedAt ?? Date.now();
     this.phase = 'reveal';
     this.hold = 0.85;
     this.onReveal();
@@ -270,6 +278,7 @@ export class Battle {
   }
 
   private endTurn() {
+    const watched = this.running?.t ?? 0;
     this.running = null;
     this.guide = null;
     if (this.truth) this.adopt(this.truth);
@@ -279,7 +288,11 @@ export class Battle {
     } else {
       this.phase = 'plan';
       this.clock = TURN_SECONDS;
-      if (this.endsAt !== null) this.endsAt = Date.now() + TURN_SECONDS * 1000;
+      if (this.endsAt !== null) {
+        // If the phone slept while showing the turn, there is less time left.
+        const serverEnd = this.arrivedAt + (watched + SHOW_SECONDS + TURN_SECONDS) * 1000;
+        this.endsAt = Math.min(Date.now() + TURN_SECONDS * 1000, serverEnd);
+      }
       if (this.me.cd[arsenal(this.me.id).indexOf(this.weapon)]) this.weapon = 'missile';
       this.note =
         [this.dealt && `You dealt ${this.dealt} damage.`, this.took && `You took ${this.took}.`]

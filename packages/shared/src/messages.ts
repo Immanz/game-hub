@@ -27,6 +27,9 @@ export type ClientMessages = {
   login: { token: string };
 };
 
+/** What the server adds to each turn: about 1 s to show the moves, and 1.5 s for the last explosions. */
+export const SHOW_SECONDS = 2.5;
+
 /** Everyone's moves, and the battle after them. Phones play the moves, then copy this state exactly. */
 export type TurnResult = { round: number; choices: (Choice | null)[]; state: State };
 

@@ -25,18 +25,18 @@ A game passes when every box can be ticked for its online mode.
 
 ## Where Scrapfall stands
 
-Online matches are not built yet, so Scrapfall does not pass the whole list. The room before the match does its part.
+Everything on the list is built. It still has to be tried on real phones.
 
-| Item                  | Today                                                                                  |
-| --------------------- | -------------------------------------------------------------------------------------- |
-| Small messages        | Done for the room. Match messages are written as types only.                           |
-| One result per turn   | Planned. `turnResult` is defined in `packages/shared/src/messages.ts`.                 |
-| Safe to send twice    | Done for the room. For turns, `lockIn` already carries a round number.                 |
-| Seat held             | Planned on the server. Today the app joins again by itself, if the seat is still free. |
-| Default move          | Planned on the server. `DEFAULT_CHOICE` and `TURN_SECONDS` (30) are defined.           |
-| Opens offline         | Done. After the first visit, practice battles work with no internet.                   |
-| Clear status messages | Done for the room: joining, reconnecting and error messages.                           |
-| Delay and drop tests  | Planned, together with the held seat.                                                  |
+| Item                  | Today                                                                |
+| --------------------- | -------------------------------------------------------------------- |
+| Small messages        | Done. Each phone sends one small message per turn.                   |
+| One result per turn   | Done. The server sends one `turnResult` with the whole battle.       |
+| Safe to send twice    | Done. Every move carries its round number.                           |
+| Seat held             | Done. 60 seconds.                                                    |
+| Default move          | Done, on the server.                                                 |
+| Opens offline         | Done. After the first visit, practice battles work with no internet. |
+| Clear status messages | Done for the room and the match.                                     |
+| Delay and drop tests  | Done. They run with `pnpm test`.                                     |
 
 ## How much a player downloads
 

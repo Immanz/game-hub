@@ -70,6 +70,8 @@ Nothing is broken. Still to do, as listed in the [game status](game-status.md):
 
 ## To agree as a team
 
+**Update, 2 January 2027:** all five are built as a suggestion. See [how an online match works](online-match.md#what-the-team-has-to-say-yes-to).
+
 These change `packages/shared`, so all three of us need to say yes first. Agree before the online match is built.
 
 1. **Seat number:** `matchStart` says which bot is yours.

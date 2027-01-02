@@ -93,6 +93,7 @@ export function createLobby(
     fetchFn: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(ANSWER_MS) }),
   });
   const listeners = new Set<() => void>();
+  let asking: { id: string; attempt: Promise<Room> } | null = null;
   let view = NOTHING;
   // Only one room at a time. It lives outside React, so drawing a screen twice never takes two seats.
   let current: Visit | null = null;
@@ -131,17 +132,32 @@ export function createLobby(
     return server.joinById(id, { ...me, bot: wanted?.bot ?? me.bot });
   }
 
+  /**
+   * Pressing Back and opening the same room again can happen before the server has answered. Two questions
+   * would get the same seat, and giving one back would take away the other. So use the answer that is coming.
+   */
+  function askForSeat(mine: Visit): Promise<Room> {
+    if (asking?.id === mine.id) return asking.attempt;
+    const attempt = takeSeat(mine);
+    const mySearch = (asking = { id: mine.id, attempt });
+    const done = () => {
+      if (asking === mySearch) asking = null;
+    };
+    attempt.then((room) => {
+      done();
+      sitDown(current?.id === mine.id ? current : mine, room);
+    }, done);
+    return attempt;
+  }
+
   async function join(mine: Visit) {
     mine.tryNow = () => {};
     for (let wait = 500; current === mine && !mine.room; wait = Math.min(wait * 2, 4000)) {
-      const attempt = takeSeat(mine);
-      attempt.then(
-        (room) => sitDown(mine, room),
-        () => {},
-      );
+      const attempt = askForSeat(mine);
       try {
         await inTime(attempt);
       } catch (error) {
+        if (asking?.attempt === attempt) asking = null;
         if (current !== mine || mine.room) return;
         // After a failed try, the seat that looks taken may be our own. The server frees it within 15 seconds.
         const maybeOurs = Date.now() - mine.failedAt < 20_000;
@@ -188,12 +204,7 @@ export function createLobby(
       }
     }, pingMs);
 
-    login?.().then(
-      (token) => {
-        if (token && mine.room === room) send('login', { token });
-      },
-      () => {},
-    );
+    proveLogin(mine, room);
     listenToMatch(mine, room);
 
     let behind = true;
@@ -203,6 +214,9 @@ export function createLobby(
       for (const [id, player] of state.players!) mine.names.set(id, player.name);
       // We were away so long that the seat was given away, and the match with it.
       if (mine.match && mine.matchSeat !== room.sessionId) endMatch(mine);
+      // Being ready was for playing against the one who left.
+      const friendLeft = view.seats.some((p) => p.id !== view.myId && !state.players!.has(p.id));
+      if (friendLeft && mine.wanted) mine.wanted = { ...mine.wanted, ready: false };
       if (behind) catchUp(mine, me);
       behind = false;
       const seats = [...state.players!].map(([id, p]) => ({
@@ -229,6 +243,16 @@ export function createLobby(
     });
   }
 
+  /** Sent again for every match, in case the check failed before. The server asks only once. */
+  function proveLogin(mine: Visit, room: Room) {
+    login?.().then(
+      (token) => {
+        if (token && mine.room === room) send('login', { token });
+      },
+      () => {},
+    );
+  }
+
   function listenToMatch(mine: Visit, room: Room) {
     const on = <Type extends keyof ServerMessages>(
       type: Type,
@@ -240,6 +264,7 @@ export function createLobby(
 
     on('matchStart', (start) => {
       if (mine.match?.id === start.matchId) return mine.match.resume(start);
+      proveLogin(mine, room);
       mine.match = createMatch(
         start,
         (move) => send('lockIn', move),
@@ -313,7 +338,12 @@ export function createLobby(
     /** Make a room, sit down in it, and get its id for the invite link. Null if you left while waiting. */
     async create(me: JoinOptions): Promise<string | null> {
       const mine = visit('', me);
-      const attempt = server.create('scrapfall', me);
+      const ask = () => server.create('scrapfall', me);
+      // One lost connection is normal on bad internet, so try once more before saying that it failed.
+      const attempt = ask().catch((error) => {
+        if (isRefused(error) || current !== mine) throw error;
+        return ask();
+      });
       attempt.then(
         (room) => {
           mine.id = room.roomId;

@@ -4,7 +4,7 @@ import type { Profile } from '@game-hub/shared';
 import { BOTS } from '@game-hub/shared/scrapfall';
 import type { Seat } from './lobby.ts';
 import { lastBot, rememberBot } from './profile.ts';
-import { OnlineBattle } from './OnlineBattle.tsx';
+import { OnlineBattle, prepareBattle } from './OnlineBattle.tsx';
 import { lobby } from './rooms.ts';
 import { Phrases } from './Phrases.tsx';
 import { AvatarPicture, BotPicker, MainButton, Page, Robot } from './ui.tsx';
@@ -14,6 +14,7 @@ export function RoomScreen({ id, profile }: { id: string; profile: Profile }) {
     lobby.subscribe,
     lobby.getView,
   );
+  useEffect(prepareBattle, []);
   useEffect(() => lobby.enter(id, { ...profile, bot: lastBot() }), [id, profile]);
 
   const mySeat = seats.find((seat) => seat.id === myId);

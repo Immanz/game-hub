@@ -1,8 +1,9 @@
 // The phone side of an online match when messages come twice, late, or not at all.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ClientMessages, MatchStart, TurnResult } from '@game-hub/shared';
-import { create } from '@game-hub/shared/scrapfall';
+import { DEFAULT_CHOICE, type ClientMessages, type MatchStart, type TurnResult } from '@game-hub/shared';
+import { create, load, turn as play, type State } from '@game-hub/shared/scrapfall';
+import { Battle, ServerOpponent } from '../src/games/scrapfall/battle.ts';
 import { createMatch } from '../src/hub/match.ts';
 
 const at = (round: number) => ({ ...create(['scythe', 'volt'], 7, 0), round });
@@ -87,5 +88,62 @@ test('a turn missed long ago is skipped, so that the clock is right', () => {
   match.resume({ ...start(2, turn(1)), secondsLeft: 12 });
   assert.deepEqual(shown, []);
   assert.equal(restarts(), 1);
-  assert.equal(match.battle.secondsLeft, 12);
+  assert.ok(Math.abs(match.battle.secondsLeft - 12) < 0.5);
+});
+
+/** A turn like the match server plays it. */
+function serverTurn(state: State): TurnResult {
+  const world = load(structuredClone(state)),
+    choices = state.bots.map(() => ({ ...DEFAULT_CHOICE })),
+    playing = play(world, choices);
+  while (!playing.done) playing.step();
+  return { round: state.round, choices, state: structuredClone(world.s) };
+}
+const soon = () => new Promise((done) => setTimeout(done, 5));
+const watch = (battle: Battle) => {
+  for (let i = 0; i < 900 && battle.phase !== 'plan' && battle.phase !== 'over'; i++)
+    battle.update(0.1, false);
+};
+const screen = ({ battle: b }: ReturnType<typeof createMatch>) =>
+  new Battle(b.state, new ServerOpponent(b.link), b.seat, b.secondsLeft);
+
+test('a turn that came while the phone slept is shown, without waiting for the player', async () => {
+  const { match } = setup();
+  const battle = screen(match);
+  const one = serverTurn(match.battle.state),
+    two = serverTurn(one.state);
+  void battle.lockIn();
+  match.result(one);
+  await soon();
+  assert.equal(battle.phase, 'reveal');
+  match.result(two); // The phone still shows round 1.
+  watch(battle);
+  await soon();
+  assert.equal(battle.phase, 'reveal', 'round 2 follows by itself');
+  watch(battle);
+  assert.deepEqual(battle.world.s, two.state);
+});
+
+test('a turn that came before the game was downloaded is not lost', async () => {
+  const { match } = setup();
+  const one = serverTurn(match.battle.state);
+  match.result(one);
+  const battle = screen(match);
+  await soon();
+  assert.equal(battle.phase, 'reveal');
+});
+
+test('the clock counts the time that passed while loading or sleeping', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1e6 });
+  const { match } = setup();
+  t.mock.timers.tick(9000);
+  assert.equal(match.battle.secondsLeft, 11);
+  const battle = screen(match);
+  void battle.lockIn();
+  match.result(serverTurn(match.battle.state));
+  await new Promise((done) => setImmediate(done));
+  t.mock.timers.tick(25_000);
+  watch(battle);
+  battle.update(0, false);
+  assert.ok(battle.hud.seconds < 20, `shows ${battle.hud.seconds}`);
 });

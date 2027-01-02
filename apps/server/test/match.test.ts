@@ -84,14 +84,16 @@ async function twoPhones(t: TestContext, anaAddress = `http://127.0.0.1:${port}`
   t.after(() =>
     Promise.allSettled([ana, ben].map((phone) => phone.room.connection.isOpen && phone.room.leave())),
   );
-  return { ana, ben, anaClient, room: roomOf(ana) };
+  const room = roomOf(ana);
+  room.maxMessagesPerSecond = 1000; // These phones play much faster than people.
+  return { ana, ben, anaClient, room };
 }
 
 async function start(ana: Phone, ben: Phone) {
-  const before = ana.starts.length;
+  const before = [ana.starts.length, ben.starts.length] as const;
   ana.send('ready', { ready: true });
   ben.send('ready', { ready: true });
-  await until('both heard the start', () => ana.starts.length > before && ben.starts.length > before);
+  await until('both heard the start', () => ana.starts.length > before[0] && ben.starts.length > before[1]);
 }
 
 const missile = (a = -1, p = 0.5): Choice => ({ w: 'missile', a, p });
@@ -486,4 +488,34 @@ test('nothing is saved without two different logins', async (t) => {
   await until('Ben heard it', () => ben.overs.length === 2);
   await wait(100);
   A.equal(supabase.saves(), 0);
+});
+
+test('no false wins: nothing is saved when the server stops or when both players are gone', async (t) => {
+  const supabase = await pretendSupabase(t);
+  const games = [await twoPhones(t), await twoPhones(t)] as const;
+  for (const { ana, ben } of games) {
+    const before = supabase.checks();
+    ana.send('login', { token: 'ana.login' });
+    ben.send('login', { token: 'ben.login' });
+    await until('both logins were checked', () => supabase.checks() === before + 2);
+    await wait(50);
+    await start(ana, ben);
+  }
+  const [stopping, lonely] = games;
+  stopping.room.onBeforeShutdown();
+
+  lonely.room.holdSeatMs = 100;
+  for (const phone of [lonely.ana, lonely.ben]) phone.room.connection.close(4010);
+  await until('both seats are free', () => lonely.room.state.players.size === 0);
+  await wait(150);
+  A.equal(supabase.saves(), 0);
+});
+
+test('whoever stays has to say ready again before playing somebody new', async (t) => {
+  const { ana, ben, room } = await twoPhones(t);
+  ana.send('ready', { ready: true });
+  await until('Ana is ready', () => [...room.state.players.values()].some((p) => p.ready));
+  await ben.room.leave();
+  await until('Ben is gone', () => room.state.players.size === 1);
+  A.ok([...room.state.players.values()].every((p) => !p.ready));
 });
