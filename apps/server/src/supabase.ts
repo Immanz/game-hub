@@ -1,5 +1,8 @@
 import type { MatchResult } from '@game-hub/shared';
 
+/** Give up on a request after this long, so a slow database never holds up a room. */
+const ANSWER_MS = 10_000;
+
 function getSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
   const url = process.env.SUPABASE_URL?.trim();
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
@@ -10,6 +13,11 @@ function getSupabaseConfig(): { url: string; serviceRoleKey: string } | null {
 /**
  * Persists a finished match and its player outcomes to Supabase (`matches` and `match_players`).
  * Safe no-op when `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is unset.
+ *
+ * Never throws: gives `false` when something was not saved. Calling it again with the same match is safe,
+ * because rows that are already there are skipped.
+ *
+ * `result.matchId` and `playerIds` must be UUIDs, and the players need a row in `profiles`.
  */
 export async function persistMatchResult(
   game: string,
@@ -22,50 +30,37 @@ export async function persistMatchResult(
     return true;
   }
 
-  const headers = {
-    'Content-Type': 'application/json',
-    apikey: config.serviceRoleKey,
-    Authorization: `Bearer ${config.serviceRoleKey}`,
+  const insert = async (table: string, rows: object) => {
+    const response = await fetch(`${config.url}/rest/v1/${table}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: config.serviceRoleKey,
+        Authorization: `Bearer ${config.serviceRoleKey}`,
+        Prefer: 'return=minimal,resolution=ignore-duplicates',
+      },
+      body: JSON.stringify(rows),
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    if (!response.ok) throw new Error(`${table}: ${response.status} ${await response.text()}`);
   };
 
-  const matchRes = await fetch(`${config.url}/rest/v1/matches`, {
-    method: 'POST',
-    headers: { ...headers, Prefer: 'return=minimal' },
-    body: JSON.stringify({
-      id: result.matchId,
-      game,
-      rounds: result.rounds,
-    }),
-  });
-
-  if (!matchRes.ok) {
-    console.error('[supabase] Failed to persist match:', matchRes.status, await matchRes.text());
+  try {
+    await insert('matches', { id: result.matchId, game, rounds: result.rounds });
+    if (playerIds.length > 0) {
+      const winners = new Set(result.winnerIds);
+      await insert(
+        'match_players',
+        playerIds.map((playerId) => ({
+          match_id: result.matchId,
+          player_id: playerId,
+          won: winners.has(playerId),
+        })),
+      );
+    }
+    return true;
+  } catch (error) {
+    console.error('[supabase] Failed to persist match:', error);
     return false;
   }
-
-  if (playerIds.length > 0) {
-    const winners = new Set(result.winnerIds);
-    const rows = playerIds.map((playerId) => ({
-      match_id: result.matchId,
-      player_id: playerId,
-      won: winners.has(playerId),
-    }));
-
-    const playersRes = await fetch(`${config.url}/rest/v1/match_players`, {
-      method: 'POST',
-      headers: { ...headers, Prefer: 'return=minimal' },
-      body: JSON.stringify(rows),
-    });
-
-    if (!playersRes.ok) {
-      console.error(
-        '[supabase] Failed to persist match_players:',
-        playersRes.status,
-        await playersRes.text(),
-      );
-      return false;
-    }
-  }
-
-  return true;
 }
