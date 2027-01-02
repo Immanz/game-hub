@@ -2,7 +2,7 @@
 
 **Who:** Gujjar. What is finished and what is left in the hub and social part. Last updated on 2 January 2027.
 
-**In short:** two players can play a whole online match and start a rematch on one computer. Next: real phones, and putting it online. How it works: [online match](online-match.md).
+**In short:** two players can play a whole online match and start a rematch on one computer. The app is online. Next: real phones, and the match server online. How it works: [online match](online-match.md).
 
 ## Completed
 
@@ -54,23 +54,21 @@ Files without a folder are in `apps/web/src/hub`.
 
 Done in Chrome with two separate players, one with an upright screen and one sideways. They played 16 rounds and started a rematch.
 
-### 3. Ready to go online: ✅ prepared, not online yet
+### 3. The app is online: ✅ done
 
-- `apps/web/.env.example` lists the app's settings.
-- The finished build works, and opens offline in Chrome with the server turned off.
-- On a web address without a match server, rooms now say so instead of trying forever.
-- The steps are in [Put the app online](go-online.md). They need Gujjar's own Cloudflare account.
-- All hub work so far is merged into `main`.
+- Live at https://game-hub.cmjfrdfn45.workers.dev. Every merge into `main` updates it.
+- Checked on the live app in Chrome: guest login, saving a profile in Supabase, a battle against the computer, and opening offline.
+- Rooms say "Online rooms are not open yet" until the match server is online.
+- `apps/web/.env.example` lists the app's settings. The steps are in [Put the app online](go-online.md).
 
 ## Left to do
 
-| Task                        | Waiting for                                    |
-| --------------------------- | ---------------------------------------------- |
-| Make the Cloudflare project | Gujjar                                         |
-| Play on two real phones     | Gujjar and a friend                            |
-| Save a real match           | The secret key on the match server, from Arain |
-| Play over the internet      | Arain's server being online                    |
-| Pick the final design       | Gujjar                                         |
+| Task                    | Waiting for                                    |
+| ----------------------- | ---------------------------------------------- |
+| Play on two real phones | Gujjar and a friend                            |
+| Save a real match       | The secret key on the match server, from Arain |
+| Play over the internet  | Arain's server being online                    |
+| Pick the final design   | Gujjar                                         |
 
 ## For Arain: your turn engine
 

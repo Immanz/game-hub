@@ -11,14 +11,14 @@ Everything here can change. The day-by-day timeline is shared separately.
 
 ## Tools
 
-| Part                  | Tool                                     | Status      |
-| --------------------- | ---------------------------------------- | ----------- |
-| Hub                   | React, Vite, Tailwind                    | Started     |
-| Drawing Scrapfall     | Phaser                                   | Started     |
-| Match server          | Colyseus                                 | Started     |
-| Accounts and database | Supabase                                 | Connected   |
-| Putting it online     | Cloudflare Pages (app), Railway (server) | Not started |
-| App stores            | Capacitor                                | Not started |
+| Part                  | Tool                               | Status        |
+| --------------------- | ---------------------------------- | ------------- |
+| Hub                   | React, Vite, Tailwind              | Started       |
+| Drawing Scrapfall     | Phaser                             | Started       |
+| Match server          | Colyseus                           | Started       |
+| Accounts and database | Supabase                           | Connected     |
+| Putting it online     | Cloudflare (app), Railway (server) | App is online |
+| App stores            | Capacitor                          | Not started   |
 
 ## Done
 
@@ -38,11 +38,12 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [x] Hold a dropped player's seat on the match server
 - [x] Online rematch
 - [x] Coming back in the middle of an online match
+- [x] The app is online: https://game-hub.cmjfrdfn45.workers.dev
 
 ## Next
 
 - [ ] Pick one of the four designs
-- [ ] Put the app online so the team can open it with a link
+- [ ] Put the match server online, so friends can play from anywhere
 - [ ] Play whole battles on real phones and fix what feels bad
 - [ ] Choose what makes Scrapfall different
 - [ ] Friends, block and report
