@@ -41,6 +41,13 @@ export async function getGuest(): Promise<Guest | null> {
   return guest;
 }
 
+/** Proof of the guest login for the match server, or null when Supabase is not set up. */
+export async function loginToken(): Promise<string | null> {
+  const me = await getGuest();
+  const { data } = (await me?.db.auth.getSession()) ?? {};
+  return data?.session?.access_token ?? null;
+}
+
 /** Copy the profile to Supabase. Gives false when it has to be tried again. */
 async function saveOnline(profile: Profile): Promise<boolean> {
   try {

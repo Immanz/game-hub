@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { MatchResult } from '@game-hub/shared';
 import type { BotId } from '@game-hub/shared/scrapfall';
 import { look, picture } from '../looks.ts';
@@ -10,12 +11,24 @@ export function ResultCard({
   bots,
   onRematch,
   onLeave,
+  leaveLabel = 'Change bot',
+  waiting,
+  note,
+  children,
 }: {
   result: MatchResult;
   myId: string;
   bots: [BotId, BotId];
-  onRematch(): void;
+  /** Missing when there is nobody left to play again with. */
+  onRematch?: () => void;
   onLeave(): void;
+  leaveLabel?: string;
+  /** Online: you asked for a rematch, and the other player has not answered yet. */
+  waiting?: boolean;
+  /** Online: what the other player is doing. */
+  note?: string;
+  /** More to do on this screen, such as quick phrases. */
+  children?: ReactNode;
 }) {
   const won = result.winnerIds.includes(myId),
     shared = result.winnerIds.length > 1;
@@ -32,12 +45,18 @@ export function ResultCard({
         <p className="home-pitch">
           {result.rounds} {result.rounds === 1 ? 'round' : 'rounds'}
         </p>
-        <MainButton autoFocus onClick={onRematch}>
-          Play again
-        </MainButton>
+        <p role="status" className="home-pitch empty:hidden">
+          {note}
+        </p>
+        {onRematch && (
+          <MainButton autoFocus onClick={onRematch} aria-disabled={waiting}>
+            {waiting ? 'Waiting' : 'Play again'}
+          </MainButton>
+        )}
         <button onClick={onLeave} className="btn-second min-h-13 w-full px-4 text-xl">
-          Change bot
+          {leaveLabel}
         </button>
+        {children}
       </div>
     </section>
   );

@@ -4,12 +4,16 @@ import type { Profile } from '@game-hub/shared';
 import { BOTS } from '@game-hub/shared/scrapfall';
 import type { Seat } from './lobby.ts';
 import { lastBot, rememberBot } from './profile.ts';
+import { OnlineBattle } from './OnlineBattle.tsx';
 import { lobby } from './rooms.ts';
 import { Phrases } from './Phrases.tsx';
 import { AvatarPicture, BotPicker, MainButton, Page, Robot } from './ui.tsx';
 
 export function RoomScreen({ id, profile }: { id: string; profile: Profile }) {
-  const { seats, myId, wanted, reconnecting, problem } = useSyncExternalStore(lobby.subscribe, lobby.getView);
+  const { seats, myId, wanted, reconnecting, problem, match } = useSyncExternalStore(
+    lobby.subscribe,
+    lobby.getView,
+  );
   useEffect(() => lobby.enter(id, { ...profile, bot: lastBot() }), [id, profile]);
 
   const mySeat = seats.find((seat) => seat.id === myId);
@@ -31,6 +35,19 @@ export function RoomScreen({ id, profile }: { id: string; profile: Profile }) {
   // Show your own choice at once. On slow internet the server's answer takes a while.
   const me = { ...mySeat, ...wanted };
   const friend = seats.find((seat) => seat !== mySeat);
+
+  if (match) {
+    return (
+      <OnlineBattle
+        roomId={id}
+        myName={profile.name}
+        match={match}
+        friend={friend}
+        askedAgain={wanted.ready}
+        reconnecting={reconnecting}
+      />
+    );
+  }
 
   return (
     <Page title="Scrapfall room" back>
@@ -68,7 +85,7 @@ export function RoomScreen({ id, profile }: { id: string; profile: Profile }) {
         {!friend
           ? 'The battle needs two players.'
           : mySeat.ready && me.ready && friend.ready
-            ? 'You are both ready! Online battles are still being built.'
+            ? 'Starting the battle'
             : me.ready
               ? `Waiting for ${friend.name}.`
               : 'Press Ready when you have chosen a bot.'}
