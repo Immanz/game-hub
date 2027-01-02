@@ -12,13 +12,15 @@ import type {
   World,
 } from '@game-hub/shared/scrapfall';
 import { TURN_SECONDS } from '@game-hub/shared';
-import type { ClientMessages, ServerMessages } from '@game-hub/shared';
+import type { ClientMessages, TurnResult } from '@game-hub/shared';
 
 /** Everyone's moves for a turn. A match server also sends the battle after them. */
 export type Reveal = { choices: (Choice | null)[]; state?: State };
 
 /** Where the other player's moves come from: the computer, or a match server. */
 export interface Opponent {
+  /** Start hearing from the server. early is called when a turn was played before you locked in. */
+  listen?(early: () => void): void;
   /** Called when a turn begins, before you choose. */
   begin(world: World): void;
   /** Hands over everyone's moves once yours is locked in. */
@@ -28,41 +30,59 @@ export interface Opponent {
 export class ComputerOpponent implements Opponent {
   private moves: (Choice | null)[] = [];
   private level: Level;
-  constructor(level: Level) {
+  private seat: number;
+  constructor(level: Level, seat = 0) {
     this.level = level;
+    this.seat = seat;
   }
   // The computer decides before you do, so it can never react to your move.
   begin(world: World) {
-    this.moves = world.s.bots.map((bot, i) => (i && bot.alive ? pick(world, i, this.level) : null));
+    this.moves = world.s.bots.map((bot, i) =>
+      i !== this.seat && bot.alive ? pick(world, i, this.level) : null,
+    );
   }
   async reveal(mine: Choice) {
-    return { choices: [mine, ...this.moves.slice(1)] };
+    return { choices: this.moves.map((move, i) => (i === this.seat ? mine : move)) };
   }
 }
 
-/** The line to a match server. Only mock.ts has one today. */
+/** The line to a match server. The hub has the real one, and mock.ts a pretend one. */
 export interface MatchLink {
   lockIn(message: ClientMessages['lockIn']): void;
-  onTurnResult: (result: ServerMessages['turnResult']) => void;
+  onTurnResult: (result: TurnResult) => void;
 }
 
 export class ServerOpponent implements Opponent {
   private link: MatchLink;
+  /** The round we still need a result for, or 0 when we have it. */
   private round = 0;
   private waiting: ((reveal: Reveal) => void) | null = null;
+  private result: Reveal | null = null;
   constructor(link: MatchLink) {
     this.link = link;
-    link.onTurnResult = ({ round, choices, state }) => {
+  }
+  listen(early: () => void) {
+    this.link.onTurnResult = ({ round, choices, state }) => {
       // Bad internet can deliver a result twice or late. Only the round being played counts.
-      if (!this.waiting || round !== this.round) return;
-      this.waiting({ choices, state });
-      this.waiting = null;
+      if (round !== this.round) return;
+      this.round = 0;
+      if (this.waiting) {
+        this.waiting({ choices, state });
+        this.waiting = null;
+      } else {
+        // The server's time ran out before we locked in, for example while the phone was asleep.
+        this.result = { choices, state };
+        early();
+      }
     };
   }
   begin(world: World) {
     this.round = world.s.round;
+    this.result = null;
   }
-  reveal(mine: Choice) {
+  async reveal(mine: Choice) {
+    // Already played: there is nothing left to send.
+    if (this.result) return this.result;
     return new Promise<Reveal>((resolve) => {
       this.waiting = resolve;
       this.link.lockIn({ round: this.round, choice: mine });
@@ -78,7 +98,8 @@ export type Hud = {
   weapon: WeaponKey;
   message: string;
   strike: boolean;
-  bots: { name: string; hp: number; max: number }[];
+  /** Yours first. seat is the bot's place in the battle, and in the hub's list of players. */
+  bots: { seat: number; name: string; hp: number; max: number }[];
   moves: { key: WeaponKey; name: string; wait: number }[];
   winners: number[] | null;
 };
@@ -88,6 +109,8 @@ const FULL_DRAG = 130;
 
 export class Battle {
   readonly world: World;
+  /** Which bot is yours. */
+  readonly seat: number;
   phase: Phase = 'plan';
   weapon: WeaponKey = 'missile';
   aim: { x: number; y: number };
@@ -102,6 +125,8 @@ export class Battle {
   private opponent: Opponent;
   private truth: State | null = null;
   private clock = TURN_SECONDS;
+  /** Online, the time when the turn ends. The server's clock goes on while the phone sleeps. */
+  private endsAt: number | null = null;
   private hold = 0;
   private spare = 0;
   private heard = 0;
@@ -110,15 +135,27 @@ export class Battle {
   private took = 0;
   private guide: Preview | null = null;
 
-  constructor(state: State, opponent: Opponent) {
-    this.world = load(state);
+  /** secondsLeft is only for online matches: what is left of the first turn. */
+  constructor(state: State, opponent: Opponent, seat = 0, secondsLeft?: number) {
+    this.world = load(structuredClone(state));
     this.opponent = opponent;
-    this.aim = { x: state.bots[0]!.x < W / 2 ? 70 : -70, y: -70 };
+    this.seat = seat;
+    this.aim = { x: this.me.x < W / 2 ? 70 : -70, y: -70 };
+    if (secondsLeft !== undefined) {
+      this.clock = secondsLeft;
+      this.endsAt = Date.now() + secondsLeft * 1000;
+    }
     opponent.begin(this.world);
+    this.listen();
+  }
+
+  /** Hear from the server. Safe to call again: the battle that called last gets the results. */
+  listen() {
+    this.opponent.listen?.(() => void this.lockIn());
   }
 
   get me() {
-    return this.world.s.bots[0]!;
+    return this.world.s.bots[this.seat]!;
   }
 
   /** The current aim as an angle and a power from 0 to 1. */
@@ -132,7 +169,7 @@ export class Battle {
     if (this.guide) return this.guide;
     const { a, p } = this.shot,
       weapon = WEAPONS[this.weapon];
-    const full = preview(this.world, 0, this.weapon, a, p, 3);
+    const full = preview(this.world, this.seat, this.weapon, a, p, 3);
     const dots =
       weapon.kind === 'ghosts'
         ? 5
@@ -189,8 +226,9 @@ export class Battle {
   update(seconds: number, busy: boolean) {
     if (this.phase === 'plan') {
       const before = Math.ceil(this.clock);
-      this.clock -= seconds;
-      if (this.clock <= 0) void this.lockIn();
+      this.clock = this.endsAt === null ? this.clock - seconds : (this.endsAt - Date.now()) / 1000;
+      // A bot that is out has nothing to choose, so it never keeps the others waiting.
+      if (this.clock <= 0 || !this.me.alive) void this.lockIn();
       else if (Math.ceil(this.clock) !== before) this.onChange();
     } else if (this.phase === 'reveal') {
       this.hold -= seconds;
@@ -213,7 +251,7 @@ export class Battle {
 
   private hear(event: GameEvent) {
     if (event.type === 'hurt') {
-      if (event.i) this.dealt += event.n;
+      if (event.i !== this.seat) this.dealt += event.n;
       else this.took += event.n;
     }
     this.onEvent(event);
@@ -225,7 +263,7 @@ export class Battle {
   private adopt(state: State) {
     const { world } = this,
       newGround = JSON.stringify(world.s.craters) !== JSON.stringify(state.craters);
-    Object.assign(world.s, state);
+    Object.assign(world.s, structuredClone(state));
     if (!newGround) return;
     world.grid.set(load(state).grid);
     this.onNewGround();
@@ -241,6 +279,7 @@ export class Battle {
     } else {
       this.phase = 'plan';
       this.clock = TURN_SECONDS;
+      if (this.endsAt !== null) this.endsAt = Date.now() + TURN_SECONDS * 1000;
       if (this.me.cd[arsenal(this.me.id).indexOf(this.weapon)]) this.weapon = 'missile';
       this.note =
         [this.dealt && `You dealt ${this.dealt} damage.`, this.took && `You took ${this.took}.`]
@@ -269,11 +308,14 @@ export class Battle {
       weapon: this.weapon,
       message: messages[this.phase],
       strike: s.strike !== null && this.phase === 'plan',
-      bots: s.bots.map((bot) => ({
-        name: BOTS[bot.id].name,
-        hp: bot.alive ? bot.hp : 0,
-        max: BOTS[bot.id].hp,
-      })),
+      bots: s.bots
+        .map((bot, seat) => ({
+          seat,
+          name: BOTS[bot.id].name,
+          hp: bot.alive ? bot.hp : 0,
+          max: BOTS[bot.id].hp,
+        }))
+        .sort((a, b) => Number(b.seat === this.seat) - Number(a.seat === this.seat)),
       moves: arsenal(this.me.id).map((key, i) => ({
         key,
         name: WEAPONS[key].name,
