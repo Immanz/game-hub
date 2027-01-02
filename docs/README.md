@@ -10,6 +10,7 @@
 - [Game status](game-status.md): what is finished and what is left in the game.
 - [How an online match works](online-match.md): the messages, and what happens on bad internet.
 - [Put the app online](go-online.md): the steps for Cloudflare.
+- [Next steps for Arain and Furqan](next-steps.md): what each of them does next.
 - [Plan](PLAN.md): what is done, what is next and what is still open.
 - [How to contribute](../CONTRIBUTING.md): branches, checks and pull requests.
 - [Supabase setup](../supabase/README.md): how to set up the database.
