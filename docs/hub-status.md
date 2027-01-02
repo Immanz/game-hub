@@ -12,7 +12,7 @@
 | Profile                     | Nickname and ready-made picture, saved on the device and in Supabase   | `ProfileScreen.tsx`, `profile.ts`        |
 | Database                    | Tables for profiles, matches and players in a match, with safety rules | `supabase/migrations`                    |
 | Rooms and invites           | Invite link, two seats, bot choice, Ready button                       | `RoomScreen.tsx`, `lobby.ts`, `rooms.ts` |
-| Dropped internet in a room  | The phone joins again by itself, if the seat is still free             | `lobby.ts`                               |
+| Dropped internet in a room  | The phone joins again by itself, and the seat is held for 60 seconds   | `lobby.ts`                               |
 | Quick phrases and emotes    | Ready-made messages between the players in a room                      | `Phrases.tsx`, `phrases.ts`              |
 | After-match screen          | Result and **Play again**, for games against the computer              | `ResultCard.tsx`, `PracticeScreen.tsx`   |
 | Opening a game from the hub | Works for games against the computer                                   | `PracticeScreen.tsx`                     |
@@ -45,7 +45,7 @@ The message types are in `packages/shared/src/messages.ts`.
 
 1. When both players are ready, send `matchStart`. Today the server only stores who is ready.
 2. Handle `lockIn`, and send `turnResult` and `matchOver`.
-3. Hold a dropped player's seat for a while. Today the seat is free as soon as the connection drops. Gujjar's [pull request 2](https://github.com/Immanz/game-hub/pull/2) has an idea for this.
+3. Hold a dropped player's seat for a while. Done for the lobby, where the server keeps it for 60 seconds. It still has to work in the middle of a match.
 4. Keep the room open after `matchOver`, so the players can have a rematch.
 
 ## To agree as a team

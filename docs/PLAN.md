@@ -29,8 +29,9 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [x] A server room that two players can join and mark themselves ready
 - [x] Guest profiles: nickname and ready-made picture
 - [x] Invite links and a lobby
-- [x] Four designs for the hub to choose from ([see them](designs.md))
-- [x] The room joins again by itself after the internet drops
+- [x] Four complete designs, built into the real game ([see them](designs.md))
+- [x] Three arenas with platforms, walls and blocks that break, and bots that tumble
+- [x] The room joins again by itself after the internet drops, and your seat is held for 60 seconds
 - [x] Supabase: guest login, online profiles, and quick phrases in a room
 - [x] Rooms and quick phrases tried on real phones at home
 - [x] The app opens without internet after the first visit
@@ -42,7 +43,6 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [ ] Play whole battles on real phones and fix what feels bad
 - [ ] Choose what makes Scrapfall different
 - [ ] Online match: secret moves, one result for both phones, a 30 second limit
-- [ ] Hold a dropped player's seat on the match server
 - [ ] Online rematch
 - [ ] Coming back in the middle of an online match
 - [ ] Friends, block and report

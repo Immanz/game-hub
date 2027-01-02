@@ -1,6 +1,8 @@
 // Scrapfall's rules. No drawing, no network and no hidden randomness: the same state and the
 // same choices always give the same result, so the match server can run this file as the referee.
+import { ARENAS, ARENA_IDS, LIQUID, W, WALL, WALLS, WALL_TOP } from './arenas.ts';
 import type {
+  ArenaId,
   Bot,
   BotId,
   BotInfo,
@@ -11,7 +13,7 @@ import type {
   Level,
   Point,
   Preview,
-  Shape,
+  Rect,
   Shot,
   State,
   Surface,
@@ -21,22 +23,24 @@ import type {
   World,
 } from './types.ts';
 export type * from './types.ts';
+export { ARENAS, ARENA_IDS, H, LIQUID, W, WALL, WALLS, WALL_TOP } from './arenas.ts';
 
-/** Battlefield size, in game units. */
-export const W = 960,
-  H = 720;
 /** Radius of a bot. */
 export const R = 22;
 /** Length of one step of the simulation, in seconds. */
 export const DT = 1 / 120;
 /** From this round on, the slag rises. */
 export const LATE = 9;
-const CELL = 4,
-  GW = W / CELL,
-  GH = H / CELL,
-  G = 700,
-  SHOT = 780,
-  JUMP = 600;
+/** Damage at which a block is gone. */
+export const BROKEN = 2;
+/** Blasts at least this wide break a block at once. Smaller ones crack it first. */
+export const BIG = 60;
+/** Radius of a shot, for hitting platforms. */
+const SHOT_R = 6,
+  G = 800,
+  SHOT = 920,
+  JUMP = 660,
+  QUARTER = Math.PI / 2;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v)),
   hyp = Math.hypot;
 
@@ -47,8 +51,8 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     name: 'Missile',
     kind: 'shot',
     aim: 1,
-    R: 46,
-    dmg: 26,
+    R: 50,
+    dmg: 24,
     knock: 270,
     text: 'A solid rocket you can fire every turn.',
   },
@@ -57,8 +61,8 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     kind: 'jump',
     aim: 1,
     pounce: 1,
-    R: 78,
-    dmg: 36,
+    R: 58,
+    dmg: 46,
     knock: 330,
     text: 'Leap and slash everything where you land.',
   },
@@ -67,9 +71,9 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     kind: 'shot',
     aim: 1,
     count: 3,
-    spread: 0.16,
-    R: 32,
-    dmg: 17,
+    spread: 0.1,
+    R: 36,
+    dmg: 21,
     knock: 170,
     text: 'Three blades spread out in an arc.',
   },
@@ -109,7 +113,7 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     aim: 1,
     split: 5,
     R: 36,
-    dmg: 13,
+    dmg: 15,
     knock: 170,
     text: 'Splits into five at the top of its arc.',
   },
@@ -119,7 +123,7 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     aim: 1,
     hops: 3,
     R: 42,
-    dmg: 17,
+    dmg: 20,
     knock: 190,
     text: 'Bounces and explodes three times.',
   },
@@ -128,8 +132,8 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     kind: 'shot',
     aim: 1,
     blink: 1,
-    R: 64,
-    dmg: 26,
+    R: 56,
+    dmg: 32,
     knock: 280,
     text: 'Teleport to where the orb lands, with a blast.',
   },
@@ -138,7 +142,7 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
     kind: 'ghosts',
     aim: 1,
     R: 30,
-    dmg: 13,
+    dmg: 11,
     knock: 150,
     text: 'Three ghosts chase the nearest rival.',
   },
@@ -164,7 +168,7 @@ export const WEAPONS: Record<WeaponKey, Weapon> = {
 export const BOTS: Record<BotId, BotInfo> = {
   scythe: {
     name: 'Scythe',
-    hp: 100,
+    hp: 108,
     mass: 1,
     acc: 0.7,
     sp: ['pounce', 'fan'],
@@ -172,7 +176,7 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   bastion: {
     name: 'Bastion',
-    hp: 110,
+    hp: 104,
     mass: 1.25,
     acc: 0.5,
     sp: ['dome', 'mortar'],
@@ -180,7 +184,7 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   volt: {
     name: 'Volt',
-    hp: 105,
+    hp: 104,
     mass: 1,
     acc: 0.75,
     sp: ['orb', 'repulse'],
@@ -188,7 +192,7 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   cinder: {
     name: 'Cinder',
-    hp: 108,
+    hp: 112,
     mass: 1.15,
     acc: 0.55,
     sp: ['cluster', 'fireball'],
@@ -196,15 +200,15 @@ export const BOTS: Record<BotId, BotInfo> = {
   },
   wraith: {
     name: 'Wraith',
-    hp: 105,
-    mass: 0.9,
+    hp: 106,
+    mass: 1.05,
     acc: 0.8,
     sp: ['blink', 'ghosts'],
-    role: 'Slippery, but light and fragile',
+    role: 'Slippery, teleports into trouble and out again',
   },
   longshot: {
     name: 'Longshot',
-    hp: 100,
+    hp: 98,
     mass: 0.95,
     acc: 1,
     sp: ['rail', 'burst'],
@@ -217,7 +221,6 @@ export const CRATES: Record<CrateKind, string> = {
   power: 'Power: +50% damage, 2 turns',
   armor: 'Armor: half damage, 2 turns',
 };
-export const MAPS = ['Twin stacks', 'Long yard', 'Broken bridge'];
 /** The four moves of a bot: jump, missile and its two specials. */
 export const arsenal = (id: BotId): WeaponKey[] => ['jump', 'missile', ...BOTS[id].sp];
 
@@ -228,141 +231,61 @@ const rand = (s: { rng: number }) => {
   return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
 };
 
-/* ---- maps: each is a list of polygons ---- */
-function shapes(map: number, seed: number): Shape[] {
-  const q = { rng: seed },
-    a = rand(q) * 6,
-    b = rand(q) * 6,
-    n = (x: number) => Math.sin(x / 47 + a) * 12 + Math.sin(x / 91 + b) * 16;
-  const isle = (x0: number, x1: number, y: number, thick: number): Shape => {
-    const top: Point[] = [],
-      bot: Point[] = [],
-      N = Math.round((x1 - x0) / 10);
-    for (let i = 0; i <= N; i++) {
-      const t = i / N,
-        x = x0 + (x1 - x0) * t,
-        e = Math.min(1, Math.min(t, 1 - t) * 7),
-        yy = y + n(x) * 0.6 + (1 - e) * 10;
-      top.push([x, yy]);
-      bot.unshift([x, yy + 6 + thick * Math.sin(Math.PI * t) ** 0.6 * (0.85 + 0.15 * Math.sin(x / 13 + a))]);
-    }
-    return { top, pts: [...top, ...bot] };
-  };
-  const hill = (x0: number, x1: number, f: (x: number) => number): Shape => {
-    const top: Point[] = [];
-    for (let x = x0; x <= x1; x += 10) {
-      const e = Math.min(1, Math.min(x - x0, x1 - x) / 46);
-      top.push([x, f(x) + n(x) * 0.7 + (1 - e) ** 2 * 60]);
-    }
-    return { top, pts: [...top, [x1 - 26, H + 20], [x0 + 26, H + 20]] };
-  };
-  if (map === 0)
-    return [
-      hill(50, 390, (x) => 470 - (x - 50) * 0.12),
-      hill(570, 910, (x) => 425 + (x - 570) * 0.14),
-      isle(385, 575, 290, 62),
-    ];
-  if (map === 1)
-    return [
-      hill(70, 890, (x) => 500 - 70 * Math.exp(-(((x - 480) / 120) ** 2))),
-      isle(120, 320, 300, 58),
-      isle(640, 840, 280, 58),
-    ];
-  return [
-    hill(40, 270, () => 440),
-    hill(370, 590, () => 500),
-    hill(690, 920, () => 440),
-    isle(262, 386, 452, 20),
-    isle(578, 702, 452, 20),
-    isle(390, 570, 270, 54),
-  ];
-}
-function inside(p: Point[], x: number, y: number) {
-  let c = false;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
-    if (
-      p[i][1] > y !== p[j][1] > y &&
-      x < ((p[j][0] - p[i][0]) * (y - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]
-    )
-      c = !c;
-  return c;
-}
-function carve(w: World, x: number, y: number, r: number) {
-  const g = w.grid,
-    x0 = clamp(((x - r) / CELL) | 0, 0, GW),
-    x1 = clamp(Math.ceil((x + r) / CELL), 0, GW),
-    y0 = clamp(((y - r) / CELL) | 0, 0, GH),
-    y1 = clamp(Math.ceil((y + r) / CELL), 0, GH);
-  for (let j = y0; j < y1; j++)
-    for (let i = x0; i < x1; i++) {
-      const dx = (i + 0.5) * CELL - x,
-        dy = (j + 0.5) * CELL - y;
-      if (dx * dx + dy * dy < r * r) g[j * GW + i] = 0;
-    }
-}
-/** Is there ground at this point? */
+/* ---- the arena ---- */
+/** Distance from a point to a rectangle. */
+const gap = (q: Rect, x: number, y: number) =>
+  hyp(Math.max(q.x - x, 0, x - q.x - q.w), Math.max(q.y - y, 0, y - q.y - q.h));
+const standing = (s: State): Rect[] => [
+  ...WALLS,
+  ...ARENAS[s.arena].solids,
+  ...ARENAS[s.arena].blocks.filter((_, i) => s.blocks[i]! < BROKEN),
+];
+/** A world is the saved state plus the list of solid pieces, which can always be rebuilt. */
+export const load = (s: State): World => ({ s, rects: standing(s) });
+/** Is there something solid at this point? */
 export const solid = (w: World, x: number, y: number) =>
-  x >= 0 && x < W && y >= 0 && y < H && w.grid[((y / CELL) | 0) * GW + ((x / CELL) | 0)] === 1;
-/** A world is the saved state plus the ground grid, which can always be rebuilt. */
-export function load(s: State): World {
-  const w: World = { s, grid: new Uint8Array(GW * GH), shapes: shapes(s.map, s.seed) };
-  for (const { pts } of w.shapes) {
-    const xs = pts.map((p) => p[0]),
-      ys = pts.map((p) => p[1]);
-    for (let j = Math.max(0, (Math.min(...ys) / CELL) | 0); j < Math.min(GH, Math.max(...ys) / CELL + 1); j++)
-      for (
-        let i = Math.max(0, (Math.min(...xs) / CELL) | 0);
-        i < Math.min(GW, Math.max(...xs) / CELL + 1);
-        i++
-      )
-        if (inside(pts, (i + 0.5) * CELL, (j + 0.5) * CELL)) w.grid[j * GW + i] = 1;
-  }
-  for (const [x, y, r] of s.craters) carve(w, x, y, r);
-  return w;
-}
+  w.rects.some((q) => x >= q.x && x < q.x + q.w && y >= q.y && y < q.y + q.h);
+/** Damage a blast does to the blocks it touches. */
+const smash = (r: number) => (r >= BIG ? BROKEN : 1);
+/** The blocks as they would be after a blast. */
+const blasted = (s: State, x: number, y: number, r: number): number[] =>
+  s.blocks.map((d, i) =>
+    d < BROKEN && gap(ARENAS[s.arena].blocks[i]!, x, y) < r ? Math.min(BROKEN, d + smash(r)) : d,
+  );
+
+/** Height of the first floor under a point, or Infinity if there is only liquid. */
+const below = (w: { rects: Rect[] }, x: number, y: number) => {
+  let top = Infinity;
+  for (const q of w.rects) if (x >= q.x && x <= q.x + q.w && q.y >= y && q.y < top) top = q.y;
+  return top;
+};
 
 /** Start a battle. The same seed always gives the same arena. */
-export function create(ids: BotId[], seed: number, map?: number): State {
+export function create(ids: BotId[], seed: number, arena?: ArenaId): State {
   const s: State = {
     seed,
     rng: seed ^ 0x51ab,
-    map: 0,
+    arena: 'foundry',
     round: 1,
-    slag: 655,
-    craters: [],
+    slag: LIQUID,
+    blocks: [],
     bots: [],
     crates: [],
     strike: null,
     winners: null,
   };
-  s.map = map ?? (rand(s) * MAPS.length) | 0;
-  const w = load(s),
-    spots = [
-      [160, 310, 650, 800],
-      [170, 380, 580, 790],
-      [150, 445, 515, 810],
-    ][s.map].slice();
-  if (s.map === 2) {
-    spots[1] = 430;
-    spots[2] = 540;
-  }
-  for (let i = 3; i > 0; i--) {
-    const j = (rand(s) * (i + 1)) | 0;
-    [spots[i], spots[j]] = [spots[j], spots[i]];
-  }
-  if (ids.length === 2) {
-    spots.sort((a, b) => a - b);
-    const f = rand(s) < 0.5;
-    [spots[0], spots[1]] = f ? [spots[0], spots[3]] : [spots[3], spots[0]];
-  }
+  s.arena = arena ?? ARENA_IDS[(rand(s) * ARENA_IDS.length) | 0]!;
+  const { blocks, spawns } = ARENAS[s.arena],
+    flip = rand(s) < 0.5 ? 1 : 0;
+  s.blocks = blocks.map(() => 0);
   ids.forEach((id, i) => {
-    let x = spots[i],
-      y = 330;
-    while (!solid(w, x, y + R) && y < 640) y += 2;
+    // A third and fourth bot stand next to the first two, closer to the wall.
+    const [sx, y] = spawns[(i + flip) % 2]!,
+      face = sx < W / 2 ? 1 : -1;
     s.bots.push({
       id,
-      x,
-      y: y - 2,
+      x: sx + (i > 1 ? -56 * face : 0),
+      y,
       vx: 0,
       vy: 0,
       hp: BOTS[id].hp,
@@ -371,109 +294,156 @@ export function create(ids: BotId[], seed: number, map?: number): State {
       armor: 0,
       alive: true,
       out: 0,
-      face: x < W / 2 ? 1 : -1,
+      face,
+      rot: 0,
+      spin: 0,
     });
   });
   return s;
 }
 
 /* ---- movement ---- */
+/** A surface this upright counts as level. Steeper than this and a bot rolls off. */
+const FLAT = 0.97;
 type Body = { x: number; y: number; vx: number; vy: number; ground?: boolean };
+/** One bomb of an air strike. */
+const STRIKE = { R: 60, dmg: 30, knock: 300 };
 /** A weapon's numbers, with nothing left out. */
 const hitter = (key: WeaponKey) => ({ R: 0, dmg: 0, knock: 0, ...WEAPONS[key] });
-// Push a circle out of the ground. Returns the surface direction if it touched.
-export function touch(w: World, x: number, y: number, r: number): Surface | null {
-  let sx = 0,
-    sy = 0,
-    n = 0;
-  const g = w.grid,
-    x0 = Math.max(0, ((x - r) / CELL) | 0),
-    x1 = Math.min(GW - 1, ((x + r) / CELL) | 0),
-    y0 = Math.max(0, ((y - r) / CELL) | 0),
-    y1 = Math.min(GH - 1, ((y + r) / CELL) | 0);
-  for (let j = y0; j <= y1; j++)
-    for (let i = x0; i <= x1; i++)
-      if (g[j * GW + i]) {
-        const dx = (i + 0.5) * CELL - x,
-          dy = (j + 0.5) * CELL - y;
-        if (dx * dx + dy * dy < r * r) {
-          sx -= dx;
-          sy -= dy;
-          n++;
-        }
-      }
-  if (!n) return null;
-  const l = hyp(sx, sy) || 1;
-  return { x: sx / l, y: l === 1 ? -1 : sy / l, n };
+/** The surface a circle is deepest inside of, or null if it touches nothing. */
+export function touch(w: { rects: Rect[] }, x: number, y: number, r: number): Surface | null {
+  let best: Surface | null = null;
+  for (const q of w.rects) {
+    const dx = x - clamp(x, q.x, q.x + q.w),
+      dy = y - clamp(y, q.y, q.y + q.h);
+    if (dx >= r || dx <= -r || dy >= r || dy <= -r) continue;
+    if (dx || dy) {
+      const l = hyp(dx, dy);
+      if (l < r && (!best || r - l > best.depth)) best = { x: dx / l, y: dy / l, depth: r - l };
+      continue;
+    }
+    // The middle is inside: leave by the nearest side.
+    const left = x - q.x,
+      right = q.x + q.w - x,
+      up = y - q.y,
+      down = q.y + q.h - y,
+      m = Math.min(left, right, up, down);
+    if (!best || r + m > best.depth)
+      best = {
+        x: m === up || m === down ? 0 : m === left ? -1 : 1,
+        y: m === up ? -1 : m === down ? 1 : 0,
+        depth: r + m,
+      };
+  }
+  return best;
 }
-function moveBody(w: World, b: Body, r: number, bounce: number): Surface | null {
+/** One step of a bot or crate. Returns the last surface it touched. */
+function moveBody(w: { rects: Rect[] }, b: Body, r: number): Surface | null {
   if (!b.vx && !b.vy) {
-    const c = touch(w, b.x, b.y + 2, r + 1);
-    if (c && c.y < -0.45) {
+    const c = touch(w, b.x, b.y + 2, r);
+    if (c && c.y < -FLAT) {
       b.ground = true;
       return c;
     }
   } // asleep
   b.vy += G * DT;
-  b.x += b.vx * DT;
-  b.y += b.vy * DT;
-  let c = touch(w, b.x, b.y, r);
   b.ground = false;
-  if (!c) return null;
-  const first: Surface = c;
-  for (let k = 0; k < 10 && c && c.n > 1; k++) {
-    b.x += c.x;
-    b.y += c.y;
-    c = touch(w, b.x, b.y, r);
+  let last: Surface | null = null;
+  const n = Math.ceil((hyp(b.vx, b.vy) * DT) / 6) || 1;
+  for (let k = 0; k < n; k++) {
+    b.x += (b.vx * DT) / n;
+    b.y += (b.vy * DT) / n;
+    for (let j = 0; j < 4; j++) {
+      const c = touch(w, b.x, b.y, r);
+      if (!c) break;
+      last = c;
+      b.x += c.x * (c.depth + 0.001);
+      b.y += c.y * (c.depth + 0.001);
+      const vn = b.vx * c.x + b.vy * c.y;
+      if (vn < 0) {
+        const e = vn < -130 ? (Math.abs(c.x) > 0.7 ? 0.5 : 0.22) : 0;
+        b.vx -= (1 + e) * vn * c.x;
+        b.vy -= (1 + e) * vn * c.y;
+      }
+      if (c.y < -FLAT) b.ground = true;
+    }
   }
-  const vn = b.vx * first.x + b.vy * first.y;
-  if (vn < 0) {
-    const e = vn < -130 ? bounce : 0;
-    b.vx -= (1 + e) * vn * first.x;
-    b.vy -= (1 + e) * vn * first.y;
-  }
-  if (first.y < -0.45) {
-    b.vx *= 0.87;
-    b.ground = true;
+  if (b.ground) {
+    b.vx *= 0.94;
     if (hyp(b.vx, b.vy) < 22) b.vx = b.vy = 0;
+    // Nobody can hide on top of a side wall: it tips them back inside.
+    if (b.y < WALL_TOP && (b.x < WALL + 4 || b.x > W - WALL - 4)) b.vx = b.x < W / 2 ? 90 : -90;
   }
-  return first;
+  return last;
 }
-// One step of a shot. Returns 'hit', 'out' or null.
+/** Rolling and tipping over. Only for show: nothing here may change where a bot goes. */
+function tumble(b: Bot, c: Surface | null) {
+  if (c) {
+    const along = (c.x * b.vy - c.y * b.vx) / R,
+      edge = Math.abs(c.x) < FLAT && Math.abs(c.y) < FLAT;
+    if (edge || hyp(b.vx, b.vy) > 60) b.spin += (along - b.spin) * (edge ? 0.5 : 0.12);
+  }
+  b.spin = clamp(b.spin, -16, 16);
+  if (!b.ground || Math.abs(b.vx) > 60) {
+    b.rot += b.spin * DT;
+    return;
+  }
+  // Nearly stopped: fall onto the nearest side, rock a little and lie still.
+  const side = Math.round(b.rot / QUARTER) * QUARTER,
+    d = side - b.rot;
+  if (!d && !b.spin) return;
+  b.spin += Math.sign(d) * 30 * DT;
+  b.rot += b.spin * DT;
+  if ((side - b.rot) * d > 0) return;
+  if (Math.abs(b.spin) > 7) b.spin *= 0.6;
+  else {
+    b.rot = side;
+    b.spin = Math.abs(b.spin) < 1.3 ? 0 : b.spin * -0.35;
+  }
+}
+/** One step of a shot. Returns what happened to it, if anything. */
 function moveShot(w: World, p: Shot): 'hit' | 'hop' | 'out' | null {
   p.age += DT;
   p.vy += G * (p.g ?? 1) * DT;
-  const px = p.x,
-    py = p.y;
-  p.x += p.vx * DT;
-  p.y += p.vy * DT;
-  if (p.x < -120 || p.x > W + 120 || p.y > w.s.slag) return 'out';
   if (p.fuse && p.age > p.fuse) return 'hit';
-  if (!solid(w, p.x, p.y)) return null;
-  if (!p.bounce && !p.hops) return 'hit';
-  const c = touch(w, p.x, p.y, 11) || { x: 0, y: -1 },
-    vn = p.vx * c.x + p.vy * c.y;
-  p.x = px;
-  p.y = py;
-  if (vn < 0) {
-    const e = p.hops ? 0.86 : 0.5;
-    p.vx -= (1 + e) * vn * c.x;
-    p.vy -= (1 + e) * vn * c.y;
-    if (p.bounce) {
-      p.vx *= 0.8;
-      if (hyp(p.vx, p.vy) < 45) return 'hit';
+  const n = Math.ceil((hyp(p.vx, p.vy) * DT) / SHOT_R) || 1;
+  for (let k = 0; k < n; k++) {
+    p.x += (p.vx * DT) / n;
+    p.y += (p.vy * DT) / n;
+    if (p.x < -60 || p.x > W + 60 || p.y > w.s.slag) return 'out';
+    const c = touch(w, p.x, p.y, SHOT_R);
+    if (!c) continue;
+    p.x += c.x * (c.depth + 0.001);
+    p.y += c.y * (c.depth + 0.001);
+    if (p.home) continue; // Seekers slide along walls.
+    if (!p.bounce && !p.hops) return 'hit';
+    const vn = p.vx * c.x + p.vy * c.y;
+    if (vn < 0) {
+      const e = p.hops ? 0.86 : 0.5;
+      p.vx -= (1 + e) * vn * c.x;
+      p.vy -= (1 + e) * vn * c.y;
     }
+    if (p.hops) {
+      if (c.y < -0.5) p.vy = Math.min(p.vy, -230);
+      return 'hop';
+    }
+    p.vx *= 0.8;
+    if (hyp(p.vx, p.vy) < 45) return 'hit';
   }
-  return p.hops ? 'hop' : null;
+  return null;
 }
-function shot(b: Bot, i: number, key: WeaponKey, a: number, p: number, mult = 1): Shot {
+function shot(w: World, b: Bot, i: number, key: WeaponKey, a: number, p: number, mult = 1): Shot {
   const d = WEAPONS[key],
     v = SHOT * p;
+  // Leave from the edge of the bot, but never start inside or behind a platform it is touching.
+  let out = R - SHOT_R;
+  while (out < 30 && !touch(w, b.x + Math.cos(a) * (out + 2), b.y + Math.sin(a) * (out + 2), SHOT_R))
+    out += 2;
   return {
     w: key,
     owner: i,
-    x: b.x + Math.cos(a) * 30,
-    y: b.y + Math.sin(a) * 30,
+    x: b.x + Math.cos(a) * out,
+    y: b.y + Math.sin(a) * out,
     vx: Math.cos(a) * v,
     vy: Math.sin(a) * v,
     age: 0,
@@ -494,28 +464,39 @@ export function preview(w: World, i: number, key: WeaponKey, a: number, p: numbe
   if (d.kind === 'jump') {
     const v = (JUMP * p) / Math.sqrt(BOTS[b.id].mass),
       t: Body = { x: b.x, y: b.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v };
-    for (let k = 0; k * DT < maxT; k++) {
-      const c = moveBody(w, t, R, 0.2);
-      if (k % 6 === 0) pts.push([t.x, t.y]);
-      if (t.y > w.s.slag - 8 || t.x < -30 || t.x > W + 30) {
+    let rects = w.rects,
+      slash: Point | null = null,
+      rest: Point | null = null;
+    for (let k = 1; k * DT < maxT; k++) {
+      const c = moveBody({ rects }, t, R);
+      if (k % 6 === 1 && !slash) pts.push([t.x, t.y]);
+      if (t.y > w.s.slag - 6 || t.x < -30 || t.x > W + 30) {
         end = 'lost';
         break;
       }
-      if (c && k > 18 && ((t.vx === 0 && t.vy === 0) || d.pounce)) {
+      if (c && d.pounce && !slash && k * DT > 0.2) {
+        // The slash can break the floor it lands on.
+        slash = [t.x, t.y];
         end = 'land';
+        rects = standing({ ...w.s, blocks: blasted(w.s, t.x, t.y + 12, d.R ?? 0) });
+      }
+      if (c && k > 18 && !t.vx && !t.vy) {
+        end = 'land';
+        rest = [t.x, t.y];
         break;
       }
     }
-    return { pts, x: t.x, y: t.y, end };
+    const [x, y] = slash ?? [t.x, t.y];
+    return { pts, x, y, end, rest };
   }
   if (d.kind === 'rail') {
     for (let k = 1; k < maxT * 30; k++) pts.push([b.x + Math.cos(a) * k * 24, b.y + Math.sin(a) * k * 24]);
-    return { pts, x: b.x, y: b.y, end: 'beam' };
+    return { pts, x: b.x, y: b.y, end: 'beam', rest: null };
   }
-  const s = shot(b, i, key, a, p);
+  const s = shot(w, b, i, key, a, p);
   if (d.kind === 'burst') {
-    s.vx = Math.cos(a) * 950;
-    s.vy = Math.sin(a) * 950;
+    s.vx = Math.cos(a) * 1100;
+    s.vy = Math.sin(a) * 1100;
     s.g = 0.25;
   }
   for (let k = 0; k * DT < maxT; k++) {
@@ -530,7 +511,7 @@ export function preview(w: World, i: number, key: WeaponKey, a: number, p: numbe
       break;
     }
   }
-  return { pts, x: s.x, y: s.y, end };
+  return { pts, x: s.x, y: s.y, end, rest: null };
 }
 
 /* ---- one turn: everyone's choices play at the same time ---- */
@@ -563,7 +544,7 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
       after(0.55, () => {
         if (!b.alive) return;
         gone(i, 'boom');
-        blast(b.x, b.y, 74, 18, 320, i, 1);
+        blast(b.x, b.y, 74, 8, 240, i, 1);
       });
     }
   }
@@ -582,6 +563,17 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     b.vx += ((dx / l) * k) / m;
     b.vy += ((dy / l) * k - k * 0.45) / m;
     b.ground = false;
+    b.spin += ((dx / l) * k) / m / R + (b.face * k) / 90;
+  }
+  /** Change the blocks and tell the screen about each one that cracked or broke. */
+  function wreck(next: number[]) {
+    next.forEach((d, i) => {
+      if (d === s.blocks[i]) return;
+      const q = ARENAS[s.arena].blocks[i]!;
+      say({ type: d < BROKEN ? 'crack' : 'break', block: i, x: q.x + q.w / 2, y: q.y + q.h / 2 });
+    });
+    s.blocks = next;
+    w.rects = standing(s);
   }
   function blast(
     x: number,
@@ -594,10 +586,8 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     skip = -1,
     key: Shot['w'] | '' = '',
   ) {
-    const hole: [number, number, number] = [Math.round(x), Math.round(y), Math.round(r * 0.62)];
-    s.craters.push(hole);
-    carve(w, ...hole);
     say({ type: 'blast', x, y, r, w: key });
+    wreck(blasted(s, x, y, r));
     s.bots.forEach((b, j) => {
       if (!b.alive || j === skip) return;
       const d = Math.max(0, hyp(b.x - x, b.y - y) - R);
@@ -625,14 +615,14 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
       const b = s.bots[p.owner]!;
       if (b.alive && !b.dying) {
         say({ type: 'blink', x: b.x, y: b.y, x2: p.x, y2: p.y });
-        b.x = clamp(p.x, R, W - R);
+        b.x = clamp(p.x, WALL + R, W - WALL - R);
         b.y = p.y;
         b.vx = b.vy = 0;
-        for (let k = 0; k < 60; k++) {
+        for (let k = 0; k < 8; k++) {
           const c = touch(w, b.x, b.y, R);
           if (!c) break;
-          b.x += c.x * 2;
-          b.y += c.y * 2;
+          b.x += c.x * (c.depth + 0.001);
+          b.y += c.y * (c.depth + 0.001);
         }
       }
       blast(p.x, p.y, d.R, d.dmg, d.knock, p.owner, p.mult, p.owner, p.w);
@@ -670,10 +660,10 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     if (d.kind === 'dome') b.dome = true;
     if (d.kind === 'shot')
       for (let k = 0; k < (d.count || 1); k++)
-        shots.push(shot(b, i, key, a + (k - ((d.count || 1) - 1) / 2) * (d.spread || 0), p, m));
+        shots.push(shot(w, b, i, key, a + (k - ((d.count || 1) - 1) / 2) * (d.spread || 0), p, m));
     if (d.kind === 'ghosts')
       for (let k = 0; k < 3; k++) {
-        const g = shot(b, i, key, a + (k - 1) * 0.5, 0.42, m);
+        const g = shot(w, b, i, key, a + (k - 1) * 0.5, 0.42, m);
         g.g = 0;
         g.home = 1;
         g.fuse = 3.4;
@@ -683,9 +673,9 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
       for (let k = 0; k < (d.count ?? 1); k++)
         after(0.1 * k, () => {
           if (!b.alive) return;
-          const g = shot(b, i, key, a + (k - 2) * 0.015, 1, m);
-          g.vx = cos * 950;
-          g.vy = Math.sin(a + (k - 2) * 0.015) * 950;
+          const g = shot(w, b, i, key, a + (k - 2) * 0.015, 1, m);
+          g.vx = cos * 1100;
+          g.vy = Math.sin(a + (k - 2) * 0.015) * 1100;
           g.g = 0.25;
           shots.push(g);
           say({ type: 'pop', x: g.x, y: g.y });
@@ -713,7 +703,7 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     if (d.kind === 'rail')
       after(0.45, () => {
         if (!b.alive) return;
-        let len = 1400;
+        let len = 1600;
         const hits: [number, number][] = [];
         s.bots.forEach((o, j) => {
           if (j === i || !o.alive) return;
@@ -734,15 +724,15 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
           hurt(j, (d.dmg ?? 0) * m, i);
         }
         say({ type: 'beam', x: b.x + cos * 30, y: b.y + sin * 30, x2: b.x + cos * len, y2: b.y + sin * len });
-        for (let k = 40; k < len; k += 14) {
-          const x = b.x + cos * k,
-            y = b.y + sin * k;
-          if (solid(w, x, y)) {
-            const hole: [number, number, number] = [Math.round(x), Math.round(y), 9];
-            s.craters.push(hole);
-            carve(w, ...hole);
-          }
-        }
+        // The beam goes through everything and cracks the blocks on its way.
+        wreck(
+          s.blocks.map((d, n) => {
+            const q = ARENAS[s.arena].blocks[n]!;
+            for (let k = 30; d < BROKEN && k < len; k += 6)
+              if (gap(q, b.x + cos * k, b.y + sin * k) < 3) return d + 1;
+            return d;
+          }),
+        );
       });
   });
 
@@ -825,19 +815,16 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
         blast(p.x, p.y, o.R, o.dmg, o.knock, p.owner, p.mult, -1, p.w);
         p.hops = (p.hops ?? 1) - 1;
         if (p.hops <= 0) p.dead = 1;
-        else {
-          p.y -= 6;
-          p.vy = Math.min(p.vy, -210);
-        }
       } else if (hit === 'hit') {
         p.dead = 1;
-        if (p.w === 'strike') blast(p.x, p.y, 56, 30, 300, -1);
+        if (p.w === 'strike') blast(p.x, p.y, STRIKE.R, STRIKE.dmg, STRIKE.knock, -1);
         else land(p);
       }
     }
     s.bots.forEach((b, i) => {
       if (!b.alive) return;
-      const c = moveBody(w, b, R, 0.2);
+      const c = moveBody(w, b, R);
+      tumble(b, c);
       if (b.leap && t > 0.2) {
         const d = hitter('pounce'),
           near = s.bots.some((o, j) => j !== i && o.alive && hyp(o.x - b.x, o.y - b.y) < 2 * R + 6);
@@ -863,6 +850,13 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
         b.y -= ny * over;
         o.x += nx * over;
         o.y += ny * over;
+        // One bot on top of another always slides off, and away from a side wall.
+        if (Math.abs(nx) < 0.3) {
+          const top = ny > 0 ? b : o,
+            lean = (top === b ? -nx : nx) < 0 ? -1 : 1,
+            side = top.x < WALL + 2 * R ? 1 : top.x > W - WALL - 2 * R ? -1 : lean;
+          top.vx += side * 9;
+        }
         const rv = (o.vx - b.vx) * nx + (o.vy - b.vy) * ny;
         if (rv < 0) {
           const imp = (-1.4 * rv) / (1 / ma + 1 / mb);
@@ -878,7 +872,7 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     for (let k = 0; k < s.crates.length; k++) {
       const c = s.crates[k]!;
       if (!c.rest) {
-        moveBody(w, c, 13, 0.2);
+        moveBody(w, c, 13);
         if (c.ground && !c.vx && !c.vy) c.rest = touch(w, c.x, c.y + 2, 14) ? 1 : 0;
       } else if (!touch(w, c.x, c.y + 3, 14)) c.rest = 0;
       if (c.y > s.slag) {
@@ -899,10 +893,10 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     const still =
       !shots.length &&
       !later.length &&
-      s.bots.every((b) => !b.alive || hyp(b.vx, b.vy) < 20) &&
+      s.bots.every((b) => !b.alive || (!b.vx && !b.vy && !b.spin)) &&
       s.crates.every((c) => c.rest || c.vy === 0);
     quiet = still ? quiet + DT : 0;
-    if (quiet < 0.35 && t - phaseAt < 9) return;
+    if (quiet < 0.25 && t - phaseAt < 6) return;
     quiet = 0;
     phaseAt = t;
     if (t > 30 || phase === 'end') return finish();
@@ -922,9 +916,15 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
     if (phase === 'strike') {
       phase = 'end';
       if (s.crates.length < 3 && s.bots.filter((b) => b.alive).length > 1 && rand(s) < 0.6) {
+        // Drop it above something it can land on, if there is anything left.
+        let x = 0;
+        for (let k = 0; k < 12; k++) {
+          x = 60 + rand(s) * (W - 120);
+          if (below(w, x, 0) < s.slag - 20) break;
+        }
         s.crates.push({
           k: (Object.keys(CRATES) as CrateKind[])[(rand(s) * 4) | 0]!,
-          x: 90 + rand(s) * 780,
+          x,
           y: -20,
           vx: 0,
           vy: 0,
@@ -947,13 +947,15 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
       b.armor = Math.max(0, b.armor - 1);
       b.vx = b.vy = 0;
       b.dome = false;
+      b.rot = [0, QUARTER, Math.PI, -QUARTER][((Math.round(b.rot / QUARTER) % 4) + 4) % 4]!;
+      b.spin = 0;
       delete b.dying;
       delete b.leap;
       delete b.leapM;
     });
     if (s.round > LATE) s.slag -= 30;
     if (!s.winners && s.round > 2 && rand(s) < 0.35) {
-      const c = 120 + rand(s) * 720;
+      const c = 140 + rand(s) * (W - 280);
       s.strike = [-70, 0, 70].map((d) => Math.round(c + d));
     }
   }
@@ -971,11 +973,15 @@ export function turn(w: World, choices: (Choice | null | undefined)[]): Turn {
 }
 
 /* ---- computer players ---- */
-const SKILL: Record<Level, { n: number; err: number; wob: number }> = {
-  rookie: { n: 12, err: 0.17, wob: 26 },
-  pro: { n: 34, err: 0.07, wob: 12 },
-  champion: { n: 80, err: 0.022, wob: 5 },
+// n: how many shots it tries in its head. aimed: how many of those start from a worked out angle.
+// err: how shaky its hand is. wob: how badly it judges which move is best.
+const SKILL: Record<Level, { n: number; aimed: number; err: number; wob: number }> = {
+  rookie: { n: 12, aimed: 0.4, err: 0.1, wob: 24 },
+  pro: { n: 34, aimed: 0.7, err: 0.035, wob: 11 },
+  champion: { n: 80, aimed: 0.7, err: 0.012, wob: 4 },
 };
+/** What it is worth to drop a rival into the liquid. */
+const DROP = 34;
 /** Choose a move for a computer player. It runs before the human chooses, and only sees the battlefield. */
 export function pick(w: World, i: number, level: Level, rnd: () => number = Math.random): Choice {
   const s = w.s,
@@ -983,55 +989,107 @@ export function pick(w: World, i: number, level: Level, rnd: () => number = Math
     L = SKILL[level] || SKILL.pro,
     foes = s.bots.filter((b, j) => j !== i && b.alive),
     opts: (Choice & { v: number })[] = [],
-    A = () => -Math.PI * rnd() * 1.1 + 0.15,
-    near = Math.min(...foes.map((f) => hyp(f.x - me.x, f.y - me.y)));
-  const hitValue = (x: number, y: number, d: { R: number; dmg: number }, m = 1) =>
-    foes.reduce((v, f) => {
-      const l = Math.max(0, hyp(f.x - x, f.y - y) - R);
-      if (l >= d.R) return v;
-      const q = d.dmg * m * (0.35 + 0.65 * (1 - l / d.R));
-      return v + q + (f.hp <= q ? 18 : 0) + ((f.x < 90 && x > f.x) || (f.x > W - 90 && x < f.x) ? 8 : 0);
-    }, 0);
-  const selfHit = (x: number, y: number, d: { R: number; dmg: number }) => {
-    const l = Math.max(0, hyp(me.x - x, me.y - y) - R);
-    return l < d.R ? d.dmg * 0.9 * (1 - l / d.R) + 6 : 0;
+    near = Math.min(...foes.map((f) => hyp(f.x - me.x, f.y - me.y))),
+    blocks = ARENAS[s.arena].blocks,
+    sound = { rects: [...WALLS, ...ARENAS[s.arena].solids] },
+    bombs = (s.strike ?? []).map((x) => ({ x, y: below(w, x, 0) }));
+  /** The blocks that hold something up. Empty if it stands on something that cannot break. */
+  const holding = (x: number, y: number) => {
+    const held: number[] = [];
+    if (below(sound, x, y) < s.slag) return held;
+    blocks.forEach((q, n) => {
+      if (s.blocks[n]! < BROKEN && x >= q.x - 4 && x <= q.x + q.w + 4 && q.y >= y) held.push(n);
+    });
+    return held;
   };
-  const safe = (x: number, y: number) => {
+  /** 1 if a blast would drop it into the liquid, a little if the floor is only weakened. */
+  const drops = (held: number[], x: number, y: number, r: number, times = 1) => {
+    if (!held.length) return 0;
+    let hurt = 0;
+    for (const n of held)
+      if (gap(blocks[n]!, x, y) < r) {
+        if (s.blocks[n]! + smash(r) * times < BROKEN) hurt++;
+      } else return 0;
+    return hurt ? 0.15 : 1;
+  };
+  const mine = holding(me.x, me.y),
+    theirs = new Map(foes.map((f) => [f, holding(f.x, f.y)]));
+  const hitValue = (x: number, y: number, d: { R: number; dmg: number }, times = 1) =>
+    foes.reduce((v, f) => {
+      const l = Math.max(0, hyp(f.x - x, f.y - y) - R),
+        fall = DROP * drops(theirs.get(f)!, x, y, d.R, times);
+      if (l >= d.R) return v + fall;
+      const q = d.dmg * (0.35 + 0.65 * (1 - l / d.R));
+      return v + q + (f.hp <= q ? 18 : fall);
+    }, 0);
+  const selfHit = (x: number, y: number, d: { R: number; dmg: number }, times = 1) => {
+    const l = Math.max(0, hyp(me.x - x, me.y - y) - R);
+    return (l < d.R ? d.dmg * 0.9 * (1 - l / d.R) + 6 : 0) + DROP * 1.5 * drops(mine, x, y, d.R, times);
+  };
+  /** How good a place is to stand. */
+  const safe = (x: number, y: number, held = holding(x, y)) => {
       let v = 0;
-      if (s.strike?.some((q) => Math.abs(q - x) < 70)) v -= 26;
+      for (const q of bombs) {
+        if (hyp(q.x - x, q.y - y) < STRIKE.R + R + 8) v -= 13;
+        v -= 20 * drops(held, q.x, q.y, STRIKE.R);
+      }
       const room = s.slag - y;
-      if (room < 70) v -= (70 - room) * 0.7;
-      if (x < 60 || x > W - 60) v -= 10;
+      if (room < 70) v -= (70 - room) * 1.2;
+      // Higher is a little better, and much better once the liquid rises.
+      v += Math.min(room, 320) * (s.round >= LATE - 2 ? 0.12 : 0.07);
+      // Closer is easier to hit from.
+      v -= Math.min(...foes.map((f) => hyp(f.x - x, f.y - y))) * 0.015;
+      // A hit near an open edge can throw it into the liquid.
+      for (const side of [-80, 80]) if (below(w, clamp(x + side, WALL, W - WALL), y) > s.slag) v -= 7;
+      if (held.length) v -= held.every((n) => s.blocks[n]) ? 12 : 3;
       return v;
     },
-    here = safe(me.x, me.y);
+    here = safe(me.x, me.y, mine);
   const add = (key: WeaponKey, a: number, p: number, v: number) =>
     opts.push({ w: key, a, p, v: v + (rnd() - 0.5) * 2 * L.wob });
+  /** Is there still a floor under a bot that teleports here with a blast? */
+  const lands = (e: Preview, r: number) =>
+    e.end !== 'out' && below(w, e.x, e.y) < s.slag && drops(holding(e.x, e.y), e.x, e.y, r) < 1;
+  /** An angle that reaches a rival at this power if nothing is in the way, or a random one. */
+  const angle = (speed: number) => {
+    if (rnd() < L.aimed) {
+      const f = foes[(rnd() * foes.length) | 0]!,
+        dx = f.x - me.x,
+        up = me.y - f.y,
+        v2 = speed * speed,
+        root = v2 * v2 - G * (G * dx * dx + 2 * up * v2);
+      if (root >= 0 && Math.abs(dx) > 1) {
+        const tan = (v2 + (rnd() < 0.5 ? 1 : -1) * Math.sqrt(root)) / (G * Math.abs(dx));
+        return Math.atan2(-tan, Math.sign(dx));
+      }
+    }
+    return -Math.PI * rnd() * 1.2 + 0.1 * Math.PI;
+  };
   arsenal(me.id).forEach((key, slot) => {
     if (me.cd[slot]) return;
-    const d = { R: 0, dmg: 0, ...WEAPONS[key] },
+    const d = hitter(key),
       many = (d.count || 1) * (d.split ? 3.2 : d.hops ? 2 : 1);
     if (d.kind === 'dome')
-      return add(key, 0, 0, 9 + (near < 260 ? 5 : 0) + (me.hp < 50 ? 8 : 0) + (here < -20 ? 22 : 0));
+      return add(key, 0, 0, 9 + (near < 260 ? 5 : 0) + (me.hp < 50 ? 8 : 0) + (here < -20 ? 16 : 0));
     if (d.kind === 'repulse')
       return add(
         key,
         0,
         0,
         foes.reduce(
-          (v, f) =>
-            hyp(f.x - me.x, f.y - me.y) < d.R - 20 ? v + 22 + (f.x < 150 || f.x > W - 150 ? 10 : 0) : v,
+          (v, f) => (hyp(f.x - me.x, f.y - me.y) < d.R - 20 ? v + 22 + (theirs.get(f)!.length ? 4 : 0) : v),
           0,
         ),
       );
     if (d.kind === 'ghosts') {
-      const f = foes.find((f) => hyp(f.x - me.x, f.y - me.y) === near)!;
-      return add(key, Math.atan2(f.y - me.y, f.x - me.x), 1, near < 480 ? 24 : 12);
+      const f = foes.find((f) => hyp(f.x - me.x, f.y - me.y) === near)!,
+        open = sees(w, me.x, me.y, f.x, f.y);
+      return add(key, Math.atan2(f.y - me.y, f.x - me.x), 1, open ? 30 : 15);
     }
     if (d.kind === 'rail' || d.kind === 'burst')
       return foes.forEach((f) => {
         const dist = hyp(f.x - me.x, f.y - me.y),
-          a = Math.atan2(f.y - me.y - (key === 'burst' ? dist * dist * 0.0001 : 0), f.x - me.x);
+          a = Math.atan2(f.y - me.y - (key === 'burst' ? dist * dist * 0.00008 : 0), f.x - me.x);
         if (key === 'rail') {
           const n = foes.filter((o) => {
             const rx = o.x - me.x,
@@ -1046,14 +1104,14 @@ export function pick(w: World, i: number, level: Level, rnd: () => number = Math
           add(key, a, 1, hyp(e.x - f.x, e.y - f.y) < 50 ? 34 : 0);
         }
       });
-    const n = d.kind === 'jump' ? Math.min(18, L.n) : L.n;
+    const n = d.kind === 'jump' ? Math.min(24, L.n) : L.n;
     for (let k = 0; k < n; k++) {
-      const a = A(),
-        p = 0.35 + 0.65 * rnd(),
+      const p = 0.35 + 0.65 * rnd(),
+        a = angle(d.kind === 'jump' ? (JUMP * p) / Math.sqrt(BOTS[me.id].mass) : SHOT * p),
         e = preview(w, i, key, a, p);
       if (d.kind === 'jump') {
-        if (e.end === 'lost') continue;
-        let v = safe(e.x, e.y) - here + (me.hp < 40 ? 7 : 2);
+        if (!e.rest) continue;
+        let v = safe(...e.rest) - here + (me.hp < 40 ? 9 : 4);
         for (const c of s.crates) if (e.pts.some((q) => hyp(q[0] - c.x, q[1] - c.y) < 36)) v += 20;
         if (d.pounce) v += hitValue(e.x, e.y + 12, d) * 0.8;
         add(key, a, p, v);
@@ -1061,14 +1119,38 @@ export function pick(w: World, i: number, level: Level, rnd: () => number = Math
       }
       if (e.end === 'out' || !e.end) continue;
       let v =
-        hitValue(e.x, e.y, { R: d.R * (d.split ? 2 : 1), dmg: d.dmg * (many > 1 ? many * 0.62 : 1) }) +
-        (d.chain ? foes.filter((f) => hyp(f.x - e.x, f.y - e.y) < 190).length * d.chain * 0.9 : 0);
-      if (d.blink) v += safe(e.x, e.y) - here;
-      else v -= selfHit(e.x, e.y, d);
+        hitValue(
+          e.x,
+          e.y,
+          { R: d.R * (d.split ? 1.6 : 1), dmg: d.dmg * (many > 1 ? many * 0.62 : 1) },
+          many > 1 ? 2 : 1,
+        ) + (d.chain ? foes.filter((f) => hyp(f.x - e.x, f.y - e.y) < 190).length * d.chain * 0.9 : 0);
+      if (d.blink) {
+        if (!lands(e, d.R)) continue;
+        v += safe(e.x, e.y) - here - 80 * drops(holding(e.x, e.y), e.x, e.y, d.R);
+      } else v -= selfHit(e.x, e.y, d, many > 1 ? 2 : 1);
       add(key, a, p, v);
     }
   });
   const best = opts.sort((a, b) => b.v - a.v)[0] || { w: 'missile', a: me.x < W / 2 ? -0.8 : -2.3, p: 0.8 },
-    g = () => (rnd() + rnd() + rnd() - 1.5) * 1.6;
-  return { w: best.w, a: (best.a ?? 0) + g() * L.err, p: clamp((best.p || 1) * (1 + g() * L.err), 0.1, 1) };
+    g = () => (rnd() + rnd() + rnd() - 1.5) * 1.6,
+    { kind, blink, R: reach } = WEAPONS[best.w];
+  const fine = (a: number, p: number) => {
+    if (kind !== 'jump' && !blink) return true;
+    const e = preview(w, i, best.w, a, p);
+    return blink ? lands(e, reach ?? 0) : e.rest !== null;
+  };
+  // A shaky hand, but never so shaky that it jumps into the liquid by itself.
+  for (let k = 0; k < 6; k++) {
+    const a = (best.a ?? 0) + g() * L.err,
+      p = clamp((best.p || 1) * (1 + g() * L.err), 0.1, 1);
+    if (fine(a, p)) return { w: best.w, a, p };
+  }
+  return { w: best.w, a: best.a ?? 0, p: best.p || 1 };
+}
+/** Is there a clear straight line between two points? */
+function sees(w: World, x: number, y: number, x2: number, y2: number) {
+  const n = Math.ceil(hyp(x2 - x, y2 - y) / 12);
+  for (let k = 1; k < n; k++) if (solid(w, x + ((x2 - x) * k) / n, y + ((y2 - y) * k) / n)) return false;
+  return true;
 }

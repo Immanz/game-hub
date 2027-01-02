@@ -1,17 +1,15 @@
 // Scrapfall, as the hub sees it: one React component that follows the contract in packages/shared.
 import { useEffect, useRef, useState } from 'react';
 import { create } from '@game-hub/shared/scrapfall';
-import type { BotId, Level } from '@game-hub/shared/scrapfall';
+import type { ArenaId, BotId, Level } from '@game-hub/shared/scrapfall';
 import type { HubGameProps } from '@game-hub/shared';
 import { Battle, ComputerOpponent, type Hud } from './battle.ts';
 import { ICON } from './icons.ts';
-import { TEAM, showArena } from './scene.ts';
+import { showArena } from './scene.ts';
 import { click, endSound } from './sound.ts';
 
-export type ScrapfallSettings = { seed: number; bots: [BotId, BotId]; level: Level };
-
-/** The first version has one arena, as planned. */
-const ARENA = 0;
+/** Without an arena, the seed picks one. */
+export type ScrapfallSettings = { seed: number; bots: [BotId, BotId]; level: Level; arena?: ArenaId };
 
 export default function Scrapfall({
   roomId,
@@ -22,13 +20,18 @@ export default function Scrapfall({
 }: HubGameProps<ScrapfallSettings>) {
   const stage = useRef<HTMLDivElement>(null);
   const [battle] = useState(
-    () => new Battle(create(settings.bots, settings.seed, ARENA), new ComputerOpponent(settings.level)),
+    () =>
+      new Battle(create(settings.bots, settings.seed, settings.arena), new ComputerOpponent(settings.level)),
   );
   const [hud, setHud] = useState<Hud>(() => battle.hud);
 
   useEffect(() => {
     battle.onChange = () => setHud(battle.hud);
-    const close = showArena(stage.current!, battle);
+    const close = showArena(
+      stage.current!,
+      battle,
+      players.map((player) => player.name),
+    );
     return () => {
       battle.onChange = () => {};
       close();
@@ -67,86 +70,63 @@ export default function Scrapfall({
 
   const planning = hud.phase === 'plan';
   return (
-    <div className="flex h-full flex-col bg-ink text-cream select-none">
-      <header className="flex items-center gap-3 px-3 py-2">
-        <button onClick={onLeave} className="min-h-11 rounded-lg px-2 font-bold text-mint">
-          Leave
-        </button>
-        <p className="flex-1 text-center font-bold">Round {hud.round}</p>
-        <p
-          className={`w-12 text-right text-xl font-bold tabular-nums ${hud.seconds < 6 ? 'text-ember' : ''}`}
-        >
-          {planning ? hud.seconds : ''}
-        </p>
-      </header>
+    <div className="battle" data-open={planning}>
+      <div
+        ref={stage}
+        className="absolute inset-0 touch-none overflow-hidden"
+        role="img"
+        aria-label={`The battlefield. Drag to aim, or use the arrow keys. ${hud.bots
+          .map((bot, i) => `${players[i]!.name}: ${bot.hp} of ${bot.max} health`)
+          .join('. ')}`}
+      />
 
-      <div className="grid grid-cols-2 gap-3 px-3 pb-2">
-        {hud.bots.map((bot, i) => (
-          <div key={i}>
-            <p className="flex justify-between text-sm font-bold">
-              <span>{i ? `${players[i]!.name} (${bot.name})` : 'You'}</span>
-              <span className="tabular-nums">{bot.hp || 'Out'}</span>
-            </p>
-            <div className="mt-1 h-2 rounded-full bg-black/40">
-              <div
-                className="h-full rounded-full transition-[width]"
-                style={{ width: `${(100 * bot.hp) / bot.max}%`, background: TEAM[i] }}
-              />
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="relative min-h-0 flex-1">
-        <div
-          ref={stage}
-          className="absolute inset-0 touch-none overflow-hidden"
-          role="img"
-          aria-label="The battlefield. Drag to aim, or use the arrow keys."
-        />
-        {hud.strike && (
-          <p className="absolute inset-x-0 top-2 mx-auto w-fit rounded-full bg-ember px-3 py-1 text-sm font-bold text-ink">
-            Air strike after this turn!
-          </p>
-        )}
-      </div>
-
-      <p className="flex min-h-14 items-center justify-center px-4 text-center text-sm" aria-live="polite">
+      <button onClick={onLeave} className="hud-back" aria-label="Leave the battle">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" strokeWidth="4" />
+        </svg>
+      </button>
+      <p className="hud-clock" data-late={hud.seconds < 6} aria-label={`${hud.seconds} seconds left`}>
+        <span>{hud.seconds}</span>
+      </p>
+      <p className="hud-round">Round {hud.round}</p>
+      {hud.strike && <p className="hud-strike">Air strike after this turn!</p>}
+      <p className="hud-note" aria-live="polite">
         {hud.message}
       </p>
 
-      <div className="grid grid-cols-4 gap-2 px-3">
+      <div className="hud-panel">
         {hud.moves.map((move) => (
           <button
             key={move.key}
             disabled={!planning || move.wait > 0}
-            aria-pressed={planning && move.key === hud.weapon}
+            aria-pressed={move.key === hud.weapon}
+            aria-label={move.wait ? `${move.name}, ready in ${move.wait}` : move.name}
+            title={move.name}
             onClick={() => {
               click();
               battle.choose(move.key);
             }}
-            className="flex min-h-18 flex-col items-center justify-center gap-1 rounded-xl border-2 border-transparent bg-panel px-1 text-xs font-bold disabled:opacity-45 aria-pressed:border-gold aria-pressed:text-gold"
+            className="hud-slot"
           >
-            <svg viewBox="0 0 24 24" className="size-6 fill-current" aria-hidden="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
               <path fillRule="evenodd" d={ICON[move.key]} />
             </svg>
-            <span>{move.name}</span>
-            {move.wait > 0 && <span>{move.wait === 1 ? '1 turn' : `${move.wait} turns`}</span>}
+            {move.wait > 0 && <b>{move.wait}</b>}
           </button>
         ))}
-      </div>
-      <div className="p-3 pb-[max(.75rem,env(safe-area-inset-bottom))]">
         <button
           disabled={!planning}
           onClick={() => {
             click();
             void battle.lockIn();
           }}
-          className="min-h-13 w-full rounded-xl bg-ember text-lg font-bold text-ink disabled:opacity-45"
+          className="hud-fire"
         >
-          {planning ? 'Lock in' : 'Wait'}
+          Fire
         </button>
       </div>
+
+      <p className="turn-phone">Turn your phone sideways</p>
     </div>
   );
 }

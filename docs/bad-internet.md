@@ -32,11 +32,11 @@ Online matches are not built yet, so Scrapfall does not pass the whole list. The
 | Small messages        | Done for the room. Match messages are written as types only.                           |
 | One result per turn   | Planned. `turnResult` is defined in `packages/shared/src/messages.ts`.                 |
 | Safe to send twice    | Done for the room. For turns, `lockIn` already carries a round number.                 |
-| Seat held             | Planned on the server. Today the app joins again by itself, if the seat is still free. |
+| Seat held             | Done for the room. The server keeps the seat for 60 seconds.                           |
 | Default move          | Planned on the server. `DEFAULT_CHOICE` and `TURN_SECONDS` (30) are defined.           |
 | Opens offline         | Done. After the first visit, practice battles work with no internet.                   |
-| Clear status messages | Done for the room: joining, reconnecting and error messages.                           |
-| Delay and drop tests  | Planned, together with the held seat.                                                  |
+| Clear status messages | Done for the room: joining, reconnecting, and when your friend loses connection.       |
+| Delay and drop tests  | Done for the room, in `apps/server/test/reconnect.test.ts`. Not tried on a real phone. |
 
 ## How much a player downloads
 

@@ -19,7 +19,7 @@ The hub and the games are separate. The hub knows about players and rooms. A gam
 - A full Scrapfall battle against the computer. It runs on your phone or computer and does not use the match server.
 - A guest profile with a nickname and a ready-made picture, saved on the device.
 - Rooms for two players with an invite link. Each player picks a bot and presses Ready.
-- A player whose internet drops joins the room again by themselves, if the seat is still free. See [Bad internet](bad-internet.md).
+- A dropped player keeps their seat for 60 seconds and gets back in by themselves. See [Bad internet](bad-internet.md).
 - After the first visit the app opens without internet, and you can play the computer.
 - Four designs to choose from. See [Four designs](designs.md).
 - Quick phrases and emotes in a room. They use Supabase, and stay hidden on a computer without the Supabase settings.
@@ -27,7 +27,6 @@ The hub and the games are separate. The hub knows about players and rooms. A gam
 
 ## What is planned
 
-- The match server holding the seat of a player who dropped.
 - Online battles. When both players are ready today, the room only says that online battles are still being built.
 - A time limit enforced by the server.
 - Saving match results to the database.
@@ -65,4 +64,4 @@ The rules have no drawing, no network code and no hidden randomness. The same st
 
 ## Keeping moves secret
 
-Everyone in a room receives the Colyseus room state. A move that is not revealed yet must never be stored there. Today the room state holds only the phase and each player's name, picture, bot and ready flag.
+Everyone in a room receives the Colyseus room state. A move that is not revealed yet must never be stored there. Today the room state holds only the phase and each player's name, picture, bot, ready flag and whether they are connected.

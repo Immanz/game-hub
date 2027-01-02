@@ -19,6 +19,18 @@ export type BotId = 'scythe' | 'bastion' | 'volt' | 'cinder' | 'wraith' | 'longs
 export type CrateKind = 'repair' | 'recharge' | 'power' | 'armor';
 export type Level = 'rookie' | 'pro' | 'champion';
 export type Point = [x: number, y: number];
+/** x and y are the top left corner. */
+export type Rect = { x: number; y: number; w: number; h: number };
+export type ArenaId = 'foundry' | 'bridge' | 'basin';
+export type Arena = {
+  name: string;
+  /** Floors, platforms and pillars that never break. The side walls are in WALLS. */
+  solids: Rect[];
+  /** Pieces that break. State.blocks holds the damage of each one, in the same order. */
+  blocks: Rect[];
+  /** Where the two bots start. */
+  spawns: [Point, Point];
+};
 
 export type Weapon = {
   name: string;
@@ -75,6 +87,9 @@ export type Bot = {
   /** The round it was knocked out in. */
   out: number;
   face: number;
+  /** How far it has tipped over, in radians clockwise, and how fast. Only for show. */
+  rot: number;
+  spin: number;
   ground?: boolean;
   dome?: boolean;
   dying?: boolean;
@@ -96,11 +111,12 @@ export type Crate = {
 export type State = {
   seed: number;
   rng: number;
-  map: number;
+  arena: ArenaId;
   round: number;
   /** Height of the molten slag. */
   slag: number;
-  craters: [x: number, y: number, r: number][];
+  /** Damage of each of the arena's blocks: 0 whole, 1 cracked, 2 gone. */
+  blocks: number[];
   bots: Bot[];
   crates: Crate[];
   /** Where the next air strike lands, if one is coming. */
@@ -108,9 +124,10 @@ export type State = {
   winners: number[] | null;
 };
 
-export type Shape = { top: Point[]; pts: Point[] };
-export type World = { s: State; grid: Uint8Array; shapes: Shape[] };
-export type Surface = { x: number; y: number; n: number };
+/** The saved state plus everything that is solid right now: walls, solids and blocks that still stand. */
+export type World = { s: State; rects: Rect[] };
+/** Which way a surface faces, and how deep something is inside it. */
+export type Surface = { x: number; y: number; depth: number };
 
 export type Shot = {
   w: WeaponKey | 'strike';
@@ -137,12 +154,15 @@ export type Preview = {
   x: number;
   y: number;
   end: 'hit' | 'hop' | 'out' | 'lost' | 'land' | 'beam' | null;
+  /** Where the bot itself comes to rest after a jump or pounce. Null for other moves, or if it is lost. */
+  rest: Point | null;
 };
 
 /** Things that happen during a turn. The drawing and sound react to these. */
 export type GameEvent =
   | { type: 'act'; i: number; w: WeaponKey }
   | { type: 'blast'; x: number; y: number; r: number; w: Shot['w'] | '' }
+  | { type: 'crack' | 'break'; block: number; x: number; y: number }
   | { type: 'hurt'; i: number; n: number; by: number }
   | { type: 'blocked'; i: number }
   | { type: 'boom' | 'sink' | 'lost'; i: number; x: number; y: number }

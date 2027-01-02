@@ -1,7 +1,15 @@
 // Scrapfall against the computer: choose a bot, play, see the result.
 import { Suspense, lazy, useState } from 'react';
 import type { HubPlayer, MatchResult, Profile } from '@game-hub/shared';
-import { BOTS, WEAPONS, type BotId, type Level } from '@game-hub/shared/scrapfall';
+import {
+  ARENAS,
+  ARENA_IDS,
+  BOTS,
+  WEAPONS,
+  type ArenaId,
+  type BotId,
+  type Level,
+} from '@game-hub/shared/scrapfall';
 import type { ScrapfallSettings } from '../games/scrapfall/index.tsx';
 import { lastBot, rememberBot } from './profile.ts';
 import { ResultCard } from './ResultCard.tsx';
@@ -17,7 +25,7 @@ const levels: [Level, string][] = [
   ['champion', 'Hard'],
 ];
 
-function newMatch(profile: Profile, bot: BotId, level: Level): Match {
+function newMatch(profile: Profile, bot: BotId, level: Level, arena: ArenaId): Match {
   const others = bots.filter((id) => id !== bot);
   const rival = others[Math.floor(Math.random() * others.length)]!;
   return {
@@ -26,20 +34,21 @@ function newMatch(profile: Profile, bot: BotId, level: Level): Match {
       { id: 'me', name: profile.name, kind: 'me' },
       { id: 'computer', name: 'Computer', kind: 'computer' },
     ],
-    settings: { seed: Math.floor(Math.random() * 1e9), bots: [bot, rival], level },
+    settings: { seed: Math.floor(Math.random() * 1e9), bots: [bot, rival], level, arena },
   };
 }
 
 export function PracticeScreen({ profile }: { profile: Profile }) {
   const [bot, setBot] = useState(lastBot);
   const [level, setLevel] = useState<Level>('rookie');
+  const [arena, setArena] = useState<ArenaId>('foundry');
   const [match, setMatch] = useState<Match | null>(null);
   const [result, setResult] = useState<MatchResult | null>(null);
   const info = BOTS[bot];
 
   const play = () => {
     setResult(null);
-    setMatch(newMatch(profile, bot, level));
+    setMatch(newMatch(profile, bot, level, arena));
   };
   const leave = () => {
     setResult(null);
@@ -48,7 +57,7 @@ export function PracticeScreen({ profile }: { profile: Profile }) {
 
   if (match) {
     return (
-      <main className="relative mx-auto h-dvh max-w-5xl">
+      <main className="relative h-dvh">
         <Suspense fallback={<p className="grid h-full place-items-center font-bold">Loading the arena</p>}>
           <Scrapfall key={match.roomId} {...match} onGameEnd={setResult} onLeave={leave} />
         </Suspense>
@@ -85,6 +94,15 @@ export function PracticeScreen({ profile }: { profile: Profile }) {
           rememberBot(id);
         }}
       />
+
+      <h2 className="mt-6 mb-2 font-bold">Arena</h2>
+      <div className="grid grid-cols-3 gap-2">
+        {ARENA_IDS.map((id) => (
+          <Choice key={id} chosen={id === arena} onClick={() => setArena(id)} className="px-1">
+            {ARENAS[id].name}
+          </Choice>
+        ))}
+      </div>
 
       <h2 className="mt-6 mb-2 font-bold">Computer level</h2>
       <div className="grid grid-cols-3 gap-2">

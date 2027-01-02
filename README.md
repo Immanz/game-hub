@@ -4,7 +4,13 @@ One app with many multiplayer games. The first game is **Scrapfall**: two bots, 
 
 ![Two painted robots on a rooftop at sunset](docs/images/truck-home.webp)
 
-This is one of four designs for the hub. [See them all](docs/designs.md).
+| Truck art rooftops                       | The drowned glasshouse                   |
+| ---------------------------------------- | ---------------------------------------- |
+| ![Battle](docs/images/truck-battle.webp) | ![Battle](docs/images/glass-battle.webp) |
+| **Cardboard theatre**                    | **Shipbreakers**                         |
+| ![Battle](docs/images/card-battle.webp)  | ![Battle](docs/images/ink-battle.webp)   |
+
+These are four designs of the same game. [See them all](docs/designs.md).
 
 **Works now:** a full Scrapfall battle against the computer (also without internet), guest profiles, and rooms you can share with a link.
 **Next:** online matches between two phones. See [the plan](docs/PLAN.md).
