@@ -48,7 +48,6 @@ class ArenaScene extends Phaser.Scene {
   }
 
   create() {
-    const { world } = this.battle;
     for (const [id, image] of this.images) this.textures.addImage(`bot-${id}`, image);
     for (const kind of Object.keys(CRATES) as Crate['k'][]) {
       this.picture(`crate-${kind}`, 64, 88, (c) => paintCrate(c, kind, false));
@@ -60,17 +59,15 @@ class ArenaScene extends Phaser.Scene {
       c.fillStyle = '#fff';
       c.fillRect(0, 0, 8, 8);
     });
-    const ground = this.textures.createCanvas('ground', W * SHARP, H * SHARP)!;
-    this.cutCraters = paintGround(ground.context, world, SHARP);
-    this.cutCraters();
-    ground.refresh();
+    this.textures.createCanvas('ground', W * SHARP, H * SHARP);
+    this.drawGround();
 
     this.sky = this.add.image(0, 0, '__DEFAULT').setOrigin(0);
     this.behind = this.add.graphics();
     this.front = this.add.graphics();
     this.overlay = this.add.graphics();
     this.power = this.write(0, 0, '', TEAM[0]!, 22);
-    this.fighters = world.s.bots.map((bot, i) => ({
+    this.fighters = this.battle.world.s.bots.map((bot, i) => ({
       body: this.add
         .image(0, 0, `bot-${bot.id}`)
         .setOrigin(0.5, 216 / 228)
@@ -102,6 +99,17 @@ class ArenaScene extends Phaser.Scene {
     });
     this.battle.onEvent = (event) => this.hear(event);
     this.battle.onReveal = () => this.showChoices();
+    this.battle.onNewGround = () => this.drawGround();
+  }
+
+  /** Paint the whole ground, with every crater so far. */
+  private drawGround() {
+    const ground = this.textures.get('ground') as Phaser.Textures.CanvasTexture;
+    ground.context.resetTransform();
+    ground.context.clearRect(0, 0, W * SHARP, H * SHARP);
+    this.cutCraters = paintGround(ground.context, this.battle.world, SHARP);
+    this.cutCraters();
+    ground.refresh();
   }
 
   /** Paint a small picture once and keep it under a name. */

@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { create } from '@game-hub/shared/scrapfall';
 import type { BotId, Level } from '@game-hub/shared/scrapfall';
 import type { HubGameProps } from '@game-hub/shared';
-import { Battle, ComputerOpponent, type Hud } from './battle.ts';
+import { Battle, ComputerOpponent, ServerOpponent, type Hud } from './battle.ts';
 import { ICON } from './icons.ts';
+import { MOCK_SEED, MockServer, mockMode } from './mock.ts';
 import { TEAM, showArena } from './scene.ts';
 import { click, endSound } from './sound.ts';
 
@@ -12,6 +13,15 @@ export type ScrapfallSettings = { seed: number; bots: [BotId, BotId]; level: Lev
 
 /** The first version has one arena, as planned. */
 const ARENA = 0;
+
+function newBattle({ bots, seed, level }: ScrapfallSettings) {
+  const mock = import.meta.env.DEV ? mockMode(location.search) : null;
+  const state = create(bots, mock ? MOCK_SEED : seed, ARENA);
+  return new Battle(
+    state,
+    mock ? new ServerOpponent(new MockServer(state, level, mock === 'drift')) : new ComputerOpponent(level),
+  );
+}
 
 export default function Scrapfall({
   roomId,
@@ -21,9 +31,7 @@ export default function Scrapfall({
   onLeave,
 }: HubGameProps<ScrapfallSettings>) {
   const stage = useRef<HTMLDivElement>(null);
-  const [battle] = useState(
-    () => new Battle(create(settings.bots, settings.seed, ARENA), new ComputerOpponent(settings.level)),
-  );
+  const [battle] = useState(() => newBattle(settings));
   const [hud, setHud] = useState<Hud>(() => battle.hud);
 
   useEffect(() => {
