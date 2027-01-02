@@ -50,7 +50,7 @@ test('a move that may be lost is sent again after the connection is back', () =>
 test('a move is not sent again once its turn is over', () => {
   const { match, sent, shown } = setup();
   match.battle.link.lockIn(move(1));
-  match.resume(start(2, turn(1)));
+  match.resume({ ...start(2, turn(1)), secondsLeft: 30 });
   assert.deepEqual(shown, [1], 'the missed turn is still shown');
   assert.equal(sent.length, 1);
 });
@@ -80,4 +80,12 @@ test('locking in a turn that is already over gives the result, and sends nothing
   await new Promise((done) => setTimeout(done, 5));
   assert.deepEqual(shown, [1]);
   assert.deepEqual(sent, []);
+});
+
+test('a turn missed long ago is skipped, so that the clock is right', () => {
+  const { match, shown, restarts } = setup();
+  match.resume({ ...start(2, turn(1)), secondsLeft: 12 });
+  assert.deepEqual(shown, []);
+  assert.equal(restarts(), 1);
+  assert.equal(match.battle.secondsLeft, 12);
 });

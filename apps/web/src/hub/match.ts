@@ -77,6 +77,12 @@ export function createMatch(first: MatchStart, send: (move: Move) => void, onRes
     result,
     /** The connection is back, and the server tells where the match is now. */
     resume(now: MatchStart) {
+      const missed = now.last && now.last.round > (newest?.round ?? 0);
+      if (missed && now.secondsLeft < TURN_SECONDS) {
+        // Time is already running, so go straight to choosing. Watching first would show a wrong clock.
+        newest = now.last;
+        return restart(now.state, now.secondsLeft);
+      }
       if (now.last) result(now.last);
       if (now.state.round > round) restart(now.state, now.secondsLeft);
       else if (pending?.round === now.state.round) send(pending);
