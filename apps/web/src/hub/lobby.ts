@@ -4,7 +4,7 @@ import { Client, type Room } from '@colyseus/sdk';
 import type { ClientMessages, JoinOptions, LobbyPlayer } from '@game-hub/shared';
 import type { BotId } from '@game-hub/shared/scrapfall';
 
-export type Seat = LobbyPlayer & { id: string };
+export type Seat = LobbyPlayer & { id: string; connected: boolean };
 type Wanted = { bot: BotId; ready: boolean };
 
 /** Everything the room screen shows. */
@@ -133,14 +133,9 @@ export function createLobby(address: string, tokens: TokenStore, pingMs = 2500) 
     if (current !== mine || mine.room) return void room.leave();
     mine.room = room;
     tokens.write(room.reconnectionToken);
-    // Colyseus retries by itself. Keep trying for longer than the server holds the seat. Do not keep
-    // old messages: "catchUp" sends the newest choice instead.
-    Object.assign(room.reconnection, {
-      minUptime: 0,
-      maxDelay: 2000,
-      maxRetries: 40,
-      maxEnqueuedMessages: 0,
-    });
+    // Colyseus can reconnect by itself, but it keeps asking for a seat that the server already gave away.
+    // "join" below asks for the same seat first, and takes a new one when that is refused.
+    room.reconnection.enabled = false;
 
     // A dead connection can look open for minutes, so ask the server for a sign of life.
     let missed = 0;
@@ -155,9 +150,9 @@ export function createLobby(address: string, tokens: TokenStore, pingMs = 2500) 
     }, pingMs);
 
     let behind = true;
-    room.onStateChange((state: { players?: Map<string, LobbyPlayer> }) => {
+    room.onStateChange((state: { players?: Map<string, LobbyPlayer & { connected?: boolean }> }) => {
       const me = state.players?.get(room.sessionId);
-      if (current !== mine || !me || room.reconnection.isReconnecting) return;
+      if (current !== mine || !me) return;
       if (behind) catchUp(mine, me);
       behind = false;
       const seats = [...state.players!].map(([id, p]) => ({
@@ -166,14 +161,10 @@ export function createLobby(address: string, tokens: TokenStore, pingMs = 2500) 
         avatar: p.avatar,
         bot: p.bot,
         ready: p.ready,
-        connected: p.connected,
+        // The match server can hold the seat of someone who dropped. Until it does, nobody is "away".
+        connected: p.connected !== false,
       }));
       show({ seats, myId: room.sessionId, wanted: mine.wanted, reconnecting: false, problem: '' });
-    });
-    room.onDrop(() => {
-      missed = 0;
-      behind = true;
-      if (current === mine) show({ reconnecting: true });
     });
     room.onLeave((code) => {
       clearInterval(heartbeat);
@@ -181,7 +172,7 @@ export function createLobby(address: string, tokens: TokenStore, pingMs = 2500) 
       mine.room = null;
       // Joining again by itself would make two tabs push each other out forever.
       if (code === TAKEN_OVER) return stop(mine, 'The room closed here. Is it open in another tab?');
-      // The seat is gone, but the room may still be there. Keep the lobby on screen and sit down again.
+      // Keep the lobby on screen and sit down again.
       mine.failedAt = Date.now();
       show({ reconnecting: true });
       void join(mine);

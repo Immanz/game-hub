@@ -1,15 +1,15 @@
 // Sends and receives quick phrases in a room, over Supabase Realtime.
 // Phrases are extras: when the internet is bad they are dropped, never saved up and never in the way.
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { cleanName } from '@game-hub/shared';
 import {
   MAX_SENDERS,
   SEND_GAP,
-  cleanName,
   createPhraseFilter,
   readPhrase,
   type PhraseId,
   type PhraseMessage,
-} from '@game-hub/shared';
+} from './phrase-list.ts';
 import { getGuest } from './supabase.ts';
 
 type Listener = {

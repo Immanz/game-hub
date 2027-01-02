@@ -1,6 +1,6 @@
 // Quick phrases in a room: tap one to send it, and see the last few that arrived.
 import { useEffect, useRef, useState } from 'react';
-import { EMOTES, PHRASES, SEND_GAP, phraseText, type PhraseId } from '@game-hub/shared';
+import { EMOTES, PHRASES, SEND_GAP, phraseText, type PhraseId } from './phrase-list.ts';
 import { joinPhrases } from './phrases.ts';
 import { hasSupabase } from './supabase.ts';
 

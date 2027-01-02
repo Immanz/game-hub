@@ -1,6 +1,5 @@
 export * from './contract.ts';
 export * from './messages.ts';
-export * from './phrases.ts';
 export * from './profile.ts';
 // The names used in the team's setup document.
 export type {

@@ -139,6 +139,8 @@ export let look: LookId = 'truck';
 export function setLook(id: LookId) {
   look = id;
   document.documentElement.dataset.look = id;
+  // The phone's own bar at the top takes the color of the design.
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', LOOKS[id].dark);
   document.documentElement.style.setProperty('--picture-bg', `url(${picture(id, 'bg')})`);
   document.documentElement.style.setProperty('--picture-beam', `url(${picture(id, 'platform')})`);
   document.documentElement.style.setProperty('--picture-fire', `url(${picture(id, 'fire')})`);
