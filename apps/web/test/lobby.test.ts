@@ -4,7 +4,7 @@ import A from 'node:assert/strict';
 import { createServer, type AddressInfo } from 'node:net';
 import type { BotId } from '@game-hub/shared/scrapfall';
 import app from '../../server/src/app.config.ts';
-import { createLobby, type TokenStore } from '../src/hub/lobby.ts';
+import { createLobby, serverAddress, type TokenStore } from '../src/hub/lobby.ts';
 
 let address = '';
 before(async () => {
@@ -37,6 +37,20 @@ async function twoPlayers(t: TestContext) {
   await until('both see each other', () => ana.getView().seats.length + ben.getView().seats.length === 4);
   return { ana, ben, id };
 }
+
+test('the match server is found at home and online', () => {
+  const home = { protocol: 'http:', hostname: '192.168.1.5' },
+    online = { protocol: 'https:', hostname: 'example.com' };
+  A.equal(serverAddress(undefined, home), 'http://192.168.1.5:2567');
+  A.equal(serverAddress('', home), 'http://192.168.1.5:2567');
+  A.equal(serverAddress('wss://match.example.com', online), 'wss://match.example.com');
+  A.equal(serverAddress('', online), null, 'no match server there yet');
+});
+
+test('a ws:// address works too', async (t) => {
+  const ana = phone(t, 'Ana', 'volt', address.replace('http', 'ws'));
+  A.ok(await ana.create(ana.me));
+});
 
 test('two players meet, change bot and get ready', async (t) => {
   const { ana, ben } = await twoPlayers(t);

@@ -52,6 +52,13 @@ export const explain = (error: unknown) =>
     ? 'This room is full or has already closed.'
     : 'The match server is not answering. Check your internet and try again.';
 
+/**
+ * Where the match server is. With no setting, use the computer that served this page, which also works for
+ * phones on the same Wi-Fi. A real web address (https) has no match server next to it, so that gives null.
+ */
+export const serverAddress = (setting: string | undefined, page: { protocol: string; hostname: string }) =>
+  setting?.trim() || (page.protocol === 'https:' ? null : `http://${page.hostname}:2567`);
+
 function inTime<T>(work: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<never>((_, reject) => {

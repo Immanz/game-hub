@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Profile } from '@game-hub/shared';
 import { LOOKS, look, picture } from '../looks.ts';
 import { lastBot } from './profile.ts';
-import { createRoom, explain } from './rooms.ts';
+import { NO_ROOMS, createRoom, explain, hasRooms } from './rooms.ts';
 import { go } from './router.ts';
 import { AvatarPicture, MainButton, Robot } from './ui.tsx';
 
@@ -15,6 +15,7 @@ export function HomeScreen({ profile }: { profile: Profile }) {
     floor = `${(((beam[1] - walk) / beam[0]) * 1000) / 7 - 1}%`;
 
   const invite = async () => {
+    if (!hasRooms) return setProblem(NO_ROOMS);
     setBusy(true);
     setProblem('');
     try {

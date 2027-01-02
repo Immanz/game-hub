@@ -1,10 +1,13 @@
 // The one lobby this app uses, connected to the match server.
-import { createLobby, type TokenStore } from './lobby.ts';
+import { createLobby, serverAddress, type TokenStore } from './lobby.ts';
 
 export { explain } from './lobby.ts';
 
-// With no address set, use the computer that served this page. That also works for phones on the same Wi-Fi.
-const address = import.meta.env.VITE_COLYSEUS_URL || `${location.protocol}//${location.hostname}:2567`;
+const address = serverAddress(import.meta.env.VITE_COLYSEUS_URL, location);
+
+/** False on a web address that has no match server yet. Everything except rooms still works there. */
+export const hasRooms = address !== null;
+export const NO_ROOMS = 'Online rooms are not open yet. You can play the computer.';
 
 // The token is kept per tab, so two tabs are two players. When a tab closes it leaves its token
 // behind in localStorage, so opening the invite link again gives back the same seat.
@@ -40,7 +43,7 @@ addEventListener('pagehide', () => {
   }
 });
 
-export const lobby = createLobby(address, tokens);
+export const lobby = createLobby(address ?? location.origin, tokens);
 export const createRoom = lobby.create;
 export const leaveRoom = lobby.leave;
 

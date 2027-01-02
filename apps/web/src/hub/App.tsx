@@ -7,10 +7,11 @@ import { PracticeScreen } from './PracticeScreen.tsx';
 import { ProfileScreen } from './ProfileScreen.tsx';
 import { RoomScreen } from './RoomScreen.tsx';
 import { loadProfile, saveProfile } from './profile.ts';
-import { leaveRoom } from './rooms.ts';
+import { NO_ROOMS, hasRooms, leaveRoom } from './rooms.ts';
 import { go, readRoute, usePath, type Route } from './router.ts';
 import { syncProfile } from './supabase.ts';
 import { Trouble } from './Trouble.tsx';
+import { Page } from './ui.tsx';
 import { UpdateNotice } from './UpdateNotice.tsx';
 
 export function App() {
@@ -51,6 +52,15 @@ function Screen({ route, profile, onProfile }: ScreenProps) {
           if (route.screen === 'profile') go('/');
         }}
       />
+    );
+  }
+  if (route.screen === 'room' && !hasRooms) {
+    return (
+      <Page title="Room" back>
+        <p role="status" className="mt-4">
+          {NO_ROOMS}
+        </p>
+      </Page>
     );
   }
   if (route.screen === 'room') return <RoomScreen key={route.id} id={route.id} profile={profile} />;
