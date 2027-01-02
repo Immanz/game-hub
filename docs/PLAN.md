@@ -11,14 +11,14 @@ Everything here can change. The day-by-day timeline is shared separately.
 
 ## Tools
 
-| Part                  | Tool                                     | Status                               |
-| --------------------- | ---------------------------------------- | ------------------------------------ |
-| Hub                   | React, Vite, Tailwind                    | Started                              |
-| Drawing Scrapfall     | Phaser                                   | Started                              |
-| Match server          | Colyseus                                 | Started                              |
-| Accounts and database | Supabase                                 | Tables written, project not made yet |
-| Putting it online     | Cloudflare Pages (app), Railway (server) | Not started                          |
-| App stores            | Capacitor                                | Not started                          |
+| Part                  | Tool                                     | Status      |
+| --------------------- | ---------------------------------------- | ----------- |
+| Hub                   | React, Vite, Tailwind                    | Started     |
+| Drawing Scrapfall     | Phaser                                   | Started     |
+| Match server          | Colyseus                                 | Started     |
+| Accounts and database | Supabase                                 | Connected   |
+| Putting it online     | Cloudflare Pages (app), Railway (server) | Not started |
+| App stores            | Capacitor                                | Not started |
 
 ## Done
 
@@ -31,18 +31,18 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [x] Invite links and a lobby
 - [x] Four complete designs, built into the real game ([see them](designs.md))
 - [x] Three arenas with platforms, walls and blocks that break, and bots that tumble
-- [x] The room survives bad internet: your seat is held for 60 seconds
+- [x] The room joins again by itself after the internet drops, and your seat is held for 60 seconds
+- [x] Supabase: guest login, online profiles, and quick phrases in a room
+- [x] Rooms and quick phrases tried on real phones at home
 - [x] The app opens without internet after the first visit
 
 ## Next
 
 - [ ] Pick one of the four designs
-- [ ] Make the Supabase project and connect it (steps in `supabase/README.md`)
 - [ ] Put the app online so the team can open it with a link
-- [ ] Play it on real phones and fix what feels bad
+- [ ] Play whole battles on real phones and fix what feels bad
 - [ ] Choose what makes Scrapfall different
 - [ ] Online match: secret moves, one result for both phones, a 30 second limit
-- [ ] Try the quick phrases with the real Supabase project (the code is written)
 - [ ] Online rematch
 - [ ] Coming back in the middle of an online match
 - [ ] Friends, block and report

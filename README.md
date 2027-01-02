@@ -67,13 +67,15 @@ To play on your phone, connect it to the same Wi-Fi as your computer, run `pnpm 
 
 Two people should not change the same folder at the same time.
 
-## Who owns what
+## The team: who owns what
 
-| Person | Job              | Folder                         | Branch names |
-| ------ | ---------------- | ------------------------------ | ------------ |
-| Gujjar | Hub and social   | `apps/web/src/hub`, `supabase` | `hub/...`    |
-| Furqan | Scrapfall's look | `apps/web/src/games/scrapfall` | `game/...`   |
-| Arain  | Match server     | `apps/server/src`              | `server/...` |
+| Person | GitHub                                                  | Job              | Folder                         | Branch names |
+| ------ | ------------------------------------------------------- | ---------------- | ------------------------------ | ------------ |
+| Gujjar | [Immanz](https://github.com/Immanz)                     | Hub and social   | `apps/web/src/hub`, `supabase` | `hub/...`    |
+| Furqan | [furqan-droid-oss](https://github.com/furqan-droid-oss) | Scrapfall's look | `apps/web/src/games/scrapfall` | `game/...`   |
+| Arain  | [Ahmed-Fayyaz01](https://github.com/Ahmed-Fayyaz01)     | Match server     | `apps/server/src`              | `server/...` |
+
+We use these three names in every document and pull request.
 
 `packages/shared` holds the game rules and the messages between phones and the server. It belongs to everyone, so tell the others before you change it.
 

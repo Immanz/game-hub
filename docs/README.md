@@ -5,6 +5,7 @@
 - [Bad internet](bad-internet.md): the rule and checklist for slow or dropping connections.
 - [Decisions](decisions.md): what we chose, why, and what else we considered.
 - [Add a game](add-a-game.md): how a new game plugs into the hub.
+- [Hub status](hub-status.md): what is finished and what is left in the hub.
 - [Plan](PLAN.md): what is done, what is next and what is still open.
 - [How to contribute](../CONTRIBUTING.md): branches, checks and pull requests.
 - [Supabase setup](../supabase/README.md): how to set up the database.
