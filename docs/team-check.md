@@ -2,7 +2,7 @@
 
 **Who:** Gujjar, with Claude Code. Everyone's part was tested alone and joined together on 2 January 2027.
 
-**In short:** the three parts fit together without clashes, and all 34 tests pass. Two players still cannot play each other online, because the match server does not run a match yet. Pull request 5 needs a few fixes before it is merged.
+**In short:** the three parts fit together without clashes, and all 34 tests pass. Two players still cannot play each other online, because the match server does not run a match yet. Pull request 5 needed a few fixes. They are ready in pull request 9, for Arain to accept.
 
 ## What was checked
 
@@ -14,12 +14,12 @@
 
 ## Results for each part
 
-| Part                  | Result                 | How it was checked                                                                                                                               |
-| --------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Gujjar: hub           | ✅ Works               | 16 tests, 5 of them against the real match server. Two players joined a room in the browser, sent a phrase, pressed Ready and left.              |
-| Furqan: game          | ✅ Works               | 16 whole battles (118 turns) against the pretend server. The phone matched the server after every turn. One turn was also played in the browser. |
-| Arain: room server    | ✅ Works for the lobby | Its tests pass, and the hub uses it for rooms.                                                                                                   |
-| Arain: saving results | ⚠️ Fix first           | It sends the right fields for our Supabase tables. It was tried with a pretend Supabase. See the list below.                                     |
+| Part                  | Result                                    | How it was checked                                                                                                                               |
+| --------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gujjar: hub           | ✅ Works                                  | 16 tests, 5 of them against the real match server. Two players joined a room in the browser, sent a phrase, pressed Ready and left.              |
+| Furqan: game          | ✅ Works                                  | 16 whole battles (118 turns) against the pretend server. The phone matched the server after every turn. One turn was also played in the browser. |
+| Arain: room server    | ✅ Works for the lobby                    | Its tests pass, and the hub uses it for rooms.                                                                                                   |
+| Arain: saving results | ✅ Works with the fixes in pull request 9 | 4 new tests against a pretend Supabase. Not tried with the real one.                                                                             |
 
 ## Do the parts fit together?
 
@@ -37,15 +37,23 @@
 
 ### Arain
 
-Before pull request 5 is merged:
+Four of the five problems in pull request 5 are fixed in [pull request 9](https://github.com/Immanz/game-hub/pull/9), which goes into Arain's branch:
 
-1. Remove `tsconfig.base.json` and the three new `tsconfig.json` files. The project already has one. With the new ones, a code editor can show 65 errors that are not real.
-2. Leave the two Supabase values empty in `apps/server/.env.example`. With the example values filled in, the server thinks saving is turned on.
-3. Without internet, `persistMatchResult` throws an error instead of giving `false`. Catch it, so that a failed save cannot break a room.
-4. If the match is saved but its players are not, trying again fails, because the match already exists. Make it safe to save twice.
-5. The commits are made by "Your Name", so they do not count on Arain's GitHub profile.
+| Problem                                                                             | Fixed?                                                    |
+| ----------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Extra `tsconfig` files could make a code editor show 65 errors that are not real    | ✅ Removed                                                |
+| Example Supabase values made the server think saving was turned on                  | ✅ Left empty                                             |
+| Without internet, `persistMatchResult` threw an error                               | ✅ It gives `false`, also after 10 seconds with no answer |
+| A half-saved match could not be saved again                                         | ✅ Saving again finishes the job                          |
+| The commits are made by "Your Name", so they do not count on Arain's GitHub profile | ❌ Only Arain can fix this                                |
 
-After that, the online match: send `matchStart`, handle `lockIn`, then send `turnResult` and `matchOver`.
+What Arain does, in this order:
+
+1. Merge pull request 9 into the branch.
+2. Set the right name and email in Git, then correct the author of the old commits.
+3. Merge pull request 5 into `main`.
+
+Next is the online match: send `matchStart`, handle `lockIn`, then send `turnResult` and `matchOver`.
 
 ### Furqan
 
