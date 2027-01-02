@@ -1,0 +1,30 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ink: #0b262c;
+  --color-panel: #17414a;
+  --color-mint: #a5e0c2;
+  --color-gold: #ffd27a;
+  --color-ember: #ff8f3c;
+  --color-cream: #fff6da;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  background: var(--color-ink);
+  color: var(--color-cream);
+  overscroll-behavior: none;
+}
+:focus-visible {
+  outline: 3px solid var(--color-gold);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -1,25 +1,48 @@
 # Plan
 
-Everything here can change.
+Everything here can change. The day-by-day timeline is shared separately.
 
-- [x] Scrapfall and Lockstep, playable against the computer
-- [x] One app with a home screen
-- [ ] Play-test as a team and adjust
-- [ ] Online play: private rooms with an invite code, with a server as the referee
-- [ ] Accounts, usernames, ready-made profile pictures
-- [ ] Friends list, invites, block and report
-- [ ] Random matches, with clearly labeled computer players when nobody is online
-- [ ] Bhabhi Thulla (write down our house rules first)
-- [ ] A color-matching card game with our own name and cards
-- [ ] Privacy policy, account deletion, store pages
-- [ ] Test with 15 to 20 people (Google needs at least 12 testers for 14 days on new personal accounts)
-- [ ] Launch
+## The idea
 
-## Decisions so far
+- The hub and the games are separate. The hub knows players and rooms. A game gets a room, players and settings, and reports when it ends.
+- The match server is the referee. Phones send a move. The server plays the turn and decides who won.
+- A turn: everyone plans in secret, moves are revealed together, the turn plays out, and a match ends when one bot is left.
+- The first online version has one game, one arena and two players, with guest names and invite links.
 
-- Ages 13 and up. Ready-made bots. No photo uploads or open chat in the first version.
-- Games run inside the app as packed web pages. The rules are separate, so we can redraw a game natively later without rewriting it.
+## Tools
+
+| Part                  | Tool                                     | Status                               |
+| --------------------- | ---------------------------------------- | ------------------------------------ |
+| Hub                   | React, Vite, Tailwind                    | Started                              |
+| Drawing Scrapfall     | Phaser                                   | Started                              |
+| Match server          | Colyseus                                 | Started                              |
+| Accounts and database | Supabase                                 | Tables written, project not made yet |
+| Putting it online     | Cloudflare Pages (app), Railway (server) | Not started                          |
+| App stores            | Capacitor                                | Not started                          |
+
+## Done
+
+- [x] New project layout
+- [x] Scrapfall's rules moved to `packages/shared`, with their tests
+- [x] Home screen, bot choice and results
+- [x] A whole battle against the computer, drawn with Phaser
+- [x] A server room that two players can join and mark themselves ready
+- [x] Guest profiles: nickname and ready-made picture
+- [x] Invite links and a lobby
+
+## Next
+
+- [ ] Make the Supabase project and connect it (steps in `supabase/README.md`)
+- [ ] Put the app online so the team can open it with a link
+- [ ] Play it on real phones and fix what feels bad
+- [ ] Choose what makes Scrapfall different
+- [ ] Online match: secret moves, one result for both phones, a 30 second limit
+- [ ] Quick phrases in the lobby (Supabase Realtime) and online rematch
+- [ ] Coming back after losing the connection
+- [ ] Friends, ready-made profile pictures, block and report
+- [ ] Bhabhi Thulla (write down our house rules first), then a color-matching card game
 
 ## Still to decide
 
-- The app's name. It sets the permanent store ID, so choose before the first store build.
+- The app's name, before the first store build
+- Who owns what, and how money is split if there ever is any

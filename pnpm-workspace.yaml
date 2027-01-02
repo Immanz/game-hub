@@ -1,0 +1,7 @@
+packages:
+  - apps/*
+  - packages/*
+savePrefix: ''
+# This package works without its optional install script, so we do not let it run.
+allowBuilds:
+  msgpackr-extract: false
