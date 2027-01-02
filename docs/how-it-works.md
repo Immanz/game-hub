@@ -22,8 +22,8 @@ The hub and the games are separate. The hub knows about players and rooms. A gam
 - A player whose internet drops joins the room again by themselves, if the seat is still free. See [Bad internet](bad-internet.md).
 - After the first visit the app opens without internet, and you can play the computer.
 - Four designs to choose from. See [Four designs](designs.md).
-- Quick phrases and emotes in a room. They need Supabase, so they stay hidden until that project is made.
-- The app copies the profile to Supabase if the Supabase settings are filled in. The Supabase project is not made yet.
+- Quick phrases and emotes in a room. They use Supabase, and stay hidden on a computer without the Supabase settings.
+- The app copies the profile to Supabase if the Supabase settings are filled in.
 
 ## What is planned
 
