@@ -1,4 +1,4 @@
-# Supabase setup (once, by the Hub lead)
+# Supabase setup (once, by Gujjar)
 
 1. Make a free account and a project at https://supabase.com. Save the database password in a password manager, never in this repository.
 2. In the project, open **SQL Editor**. Paste each file from `migrations/` and press **Run**, one at a time, oldest first (the names start with the date):

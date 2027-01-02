@@ -27,3 +27,4 @@ Node runs the TypeScript files directly, so import with the `.ts` ending and do 
 - Use our own names, art and sounds. Do not copy Plato, UNO, Pokémon or BattleBots, and do not use the name "Brawl Bots".
 - The app is for ages 13 and up. Players talk with quick phrases, not typed chat.
 - Work on a branch and open a pull request. Do not push to `main`.
+- Call the team Gujjar, Furqan and Arain everywhere. Title a pull request `[Name] Part: what changed` and follow `.github/PULL_REQUEST_TEMPLATE.md`, also when you open it with `gh`.

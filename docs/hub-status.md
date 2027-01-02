@@ -1,6 +1,6 @@
 # Hub status
 
-What is finished and what is left in the hub and social part (Gujjar). Last updated on 2 January 2027.
+**Who:** Gujjar. What is finished and what is left in the hub and social part. Last updated on 2 January 2027.
 
 **In short:** everything that does not need online matches is built and merged into `main`. The biggest piece left is connecting rooms to online matches, with a rematch. It waits for the match server.
 
@@ -45,7 +45,7 @@ The message types are in `packages/shared/src/messages.ts`.
 
 1. When both players are ready, send `matchStart`. Today the server only stores who is ready.
 2. Handle `lockIn`, and send `turnResult` and `matchOver`.
-3. Hold a dropped player's seat for a while. Today the seat is free as soon as the connection drops. [Pull request 2](https://github.com/Immanz/game-hub/pull/2) has an idea for this.
+3. Hold a dropped player's seat for a while. Today the seat is free as soon as the connection drops. Gujjar's [pull request 2](https://github.com/Immanz/game-hub/pull/2) has an idea for this.
 4. Keep the room open after `matchOver`, so the players can have a rematch.
 
 ## To agree as a team
