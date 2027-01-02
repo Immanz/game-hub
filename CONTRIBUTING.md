@@ -24,7 +24,7 @@ Do not work on `main`. The start of the branch name says which area it is:
 git switch -c hub/quick-phrases
 ```
 
-Stay in your own folders. The [README](README.md#who-owns-what) lists who owns what. Ask before you change `packages/shared` or someone else's folder.
+Stay in your own folders. The [README](README.md#the-team-who-owns-what) lists who owns what. Ask before you change `packages/shared` or someone else's folder.
 
 ## 3. Check your change
 
@@ -58,7 +58,13 @@ git commit -m "Say what changed"
 git push -u origin hub/quick-phrases
 ```
 
-Then open a pull request on GitHub and fill in the template. GitHub runs the checks for you. Merge when the check is green.
+Then open a pull request on GitHub and fill in the template. Every pull request looks the same, so anyone can see who did what:
+
+- **Title:** `[Your name] Part: what changed`, such as `[Gujjar] Hub: add quick phrases`. The parts are Hub, Game, Server, Docs and Setup.
+- **Top lines:** who made it, which part it is, and whose answer it needs.
+- **Names:** always Gujjar, Furqan and Arain.
+
+GitHub runs the checks for you. Merge when the check is green.
 
 ## Never commit keys
 
