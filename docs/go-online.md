@@ -2,38 +2,35 @@
 
 **Who:** Gujjar, for the app. The match server is Arain's part.
 
-This puts the app on a web address that works anywhere, with Cloudflare Pages. Every merge into `main` then updates it by itself.
+This puts the app on a web address that works anywhere, with Cloudflare. Every merge into `main` then updates it by itself.
 
 **What works without a match server:** the home screen, guest login, profiles, and battles against the computer, also offline. Rooms say "Online rooms are not open yet" until Arain's server is online.
 
-## Once: make the project
+## Once: connect the project
 
 1. Make a free account at https://dash.cloudflare.com.
-2. Open **Workers & Pages** and press **Create application**.
-3. At the bottom of the page, press **Get started** or **Continue to Pages**, then **Import an existing Git repository**. Cloudflare may suggest Workers for new projects. Both work, but these steps are for Pages.
-4. Choose **GitHub**, allow only the `game-hub` repository, pick it and press **Begin setup**.
-5. Fill in:
+2. Open **Workers & Pages**, press **Create application**, and choose the `game-hub` repository from GitHub. Keep the name `game-hub`.
+3. Open the new project, then **Settings**, then **Build**. Fill in:
 
-   | Box                    | Value           |
-   | ---------------------- | --------------- |
-   | Production branch      | `main`          |
-   | Framework preset       | None            |
-   | Build command          | `pnpm build`    |
-   | Build output directory | `apps/web/dist` |
-   | Root directory         | Leave empty     |
+   | Box               | Value                              |
+   | ----------------- | ---------------------------------- |
+   | Build command     | `pnpm build`                       |
+   | Deploy command    | `npx wrangler deploy`              |
+   | Root directory    | Leave it as the top of the project |
+   | Production branch | `main`                             |
 
-6. Open **Environment variables** and add:
+4. On the same page, under **Build variables and secrets**, add:
 
    | Name                     | Value                                         |
    | ------------------------ | --------------------------------------------- |
-   | `NODE_VERSION`           | `24`                                          |
-   | `PNPM_VERSION`           | `12.31.0`                                     |
    | `VITE_SUPABASE_URL`      | The project URL from Supabase                 |
    | `VITE_SUPABASE_ANON_KEY` | The **publishable** key. Never the secret key |
 
-7. Press **Save and Deploy**.
+5. Merge something into `main`, or press **Retry build** on the last build.
 
-Cloudflare also makes a test address for every pull request. Anyone with such an address can open it.
+The file `wrangler.jsonc` tells Cloudflare which folder to put online. The versions of Node and pnpm are picked up by themselves.
+
+Cloudflare can also make a test address for other branches. Anyone with such an address can open it.
 
 ## Check it
 
@@ -45,4 +42,4 @@ Cloudflare also makes a test address for every pull request. Anyone with such an
 
 ## Later: connect the match server
 
-When Arain's server is online, add `VITE_COLYSEUS_URL` with its address, like `wss://server.example.com`. Then start a new deployment, because settings are only read while building. Now two phones on different internet can meet in a room.
+When Arain's server is online, add `VITE_COLYSEUS_URL` with its address, like `wss://server.example.com`. Then build again, because settings are only read while building. Now two phones on different internet can meet in a room.
