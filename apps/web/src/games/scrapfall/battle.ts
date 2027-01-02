@@ -12,13 +12,17 @@ import type {
   World,
 } from '@game-hub/shared/scrapfall';
 import { TURN_SECONDS } from '@game-hub/shared';
+import type { ClientMessages, ServerMessages } from '@game-hub/shared';
 
-/** Where the other player's moves come from: the computer now, the match server in week 2. */
+/** Everyone's moves for a turn. A match server also sends the battle after them. */
+export type Reveal = { choices: (Choice | null)[]; state?: State };
+
+/** Where the other player's moves come from: the computer, or a match server. */
 export interface Opponent {
   /** Called when a turn begins, before you choose. */
   begin(world: World): void;
   /** Hands over everyone's moves once yours is locked in. */
-  reveal(mine: Choice): Promise<(Choice | null)[]>;
+  reveal(mine: Choice): Promise<Reveal>;
 }
 
 export class ComputerOpponent implements Opponent {
@@ -32,7 +36,37 @@ export class ComputerOpponent implements Opponent {
     this.moves = world.s.bots.map((bot, i) => (i && bot.alive ? pick(world, i, this.level) : null));
   }
   async reveal(mine: Choice) {
-    return [mine, ...this.moves.slice(1)];
+    return { choices: [mine, ...this.moves.slice(1)] };
+  }
+}
+
+/** The line to a match server. Only mock.ts has one today. */
+export interface MatchLink {
+  lockIn(message: ClientMessages['lockIn']): void;
+  onTurnResult: (result: ServerMessages['turnResult']) => void;
+}
+
+export class ServerOpponent implements Opponent {
+  private link: MatchLink;
+  private round = 0;
+  private waiting: ((reveal: Reveal) => void) | null = null;
+  constructor(link: MatchLink) {
+    this.link = link;
+    link.onTurnResult = ({ round, choices, state }) => {
+      // Bad internet can deliver a result twice or late. Only the round being played counts.
+      if (!this.waiting || round !== this.round) return;
+      this.waiting({ choices, state });
+      this.waiting = null;
+    };
+  }
+  begin(world: World) {
+    this.round = world.s.round;
+  }
+  reveal(mine: Choice) {
+    return new Promise<Reveal>((resolve) => {
+      this.waiting = resolve;
+      this.link.lockIn({ round: this.round, choice: mine });
+    });
   }
 }
 
@@ -62,8 +96,11 @@ export class Battle {
   onChange: () => void = () => {};
   onEvent: (event: GameEvent) => void = () => {};
   onReveal: () => void = () => {};
+  /** The server's ground is different from ours, so it has to be painted again. */
+  onNewGround: () => void = () => {};
 
   private opponent: Opponent;
+  private truth: State | null = null;
   private clock = TURN_SECONDS;
   private hold = 0;
   private spare = 0;
@@ -136,10 +173,12 @@ export class Battle {
     if (this.phase !== 'plan') return;
     this.phase = 'waiting';
     this.onChange();
-    this.choices = await this.opponent.reveal({
+    const { choices, state } = await this.opponent.reveal({
       w: this.weapon,
       ...(WEAPONS[this.weapon].aim ? this.shot : {}),
     });
+    this.choices = choices;
+    this.truth = state ?? null;
     this.phase = 'reveal';
     this.hold = 0.85;
     this.onReveal();
@@ -182,9 +221,21 @@ export class Battle {
       this.onChange();
   }
 
+  /** Replace our battle with the server's. Our own turn was only the animation. */
+  private adopt(state: State) {
+    const { world } = this,
+      newGround = JSON.stringify(world.s.craters) !== JSON.stringify(state.craters);
+    Object.assign(world.s, state);
+    if (!newGround) return;
+    world.grid.set(load(state).grid);
+    this.onNewGround();
+  }
+
   private endTurn() {
     this.running = null;
     this.guide = null;
+    if (this.truth) this.adopt(this.truth);
+    this.truth = null;
     if (this.world.s.winners) {
       this.phase = 'over';
     } else {
