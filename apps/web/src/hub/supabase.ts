@@ -41,16 +41,46 @@ export async function getGuest(): Promise<Guest | null> {
   return guest;
 }
 
-export async function syncProfile(profile: Profile) {
+/** Copy the profile to Supabase. Gives false when it has to be tried again. */
+async function saveOnline(profile: Profile): Promise<boolean> {
   try {
     const me = await getGuest();
-    if (!me) return;
+    if (!me) return true;
     const { error } = await me.db
       .from('profiles')
       .upsert({ id: me.id, name: profile.name, avatar: profile.avatar });
     if (error) throw error;
+    return true;
   } catch (error) {
     // Playing does not depend on this.
     console.warn('The profile was not saved online:', error);
+    return false;
   }
+}
+
+const TRIES = 5;
+
+/** Keep trying to save the profile online, and start again when the internet is back. Returns a stop function. */
+export function syncProfile(profile: Profile) {
+  let timer = 0,
+    busy = false,
+    saved = false,
+    stopped = false;
+  const save = async (triesLeft: number, wait: number) => {
+    clearTimeout(timer);
+    if (busy || saved || stopped) return;
+    busy = true;
+    saved = await saveOnline(profile);
+    busy = false;
+    if (!saved && !stopped && triesLeft > 1)
+      timer = window.setTimeout(() => void save(triesLeft - 1, wait * 2), wait);
+  };
+  const start = () => void save(TRIES, 3000);
+  addEventListener('online', start);
+  start();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    removeEventListener('online', start);
+  };
 }

@@ -24,6 +24,7 @@ type Listener = {
 const EVENT = 'p';
 const FIRST_RETRY = 1000;
 const SLOWEST_RETRY = 30_000;
+const NAME_TRIES = 3;
 
 // Supabase cannot join a room again while it is still leaving it, so joining waits for this.
 let leaving: Promise<unknown> = Promise.resolve();
@@ -31,7 +32,7 @@ let leaving: Promise<unknown> = Promise.resolve();
 /** Join the phrases of a room. Call `leave` when the screen closes. */
 export function joinPhrases(roomId: string, listener: Listener) {
   const filter = createPhraseFilter();
-  const asked = new Set<string>();
+  const asked = new Map<string, number>();
   let here = true;
   let me: Awaited<ReturnType<typeof getGuest>> = null;
   let channel: RealtimeChannel | null = null;
@@ -40,12 +41,14 @@ export function joinPhrases(roomId: string, listener: Listener) {
   let lastSent = -Infinity;
 
   async function findName(id: string) {
-    // Asking once per player is enough, and the limit stops made-up players from causing many questions.
-    if (!me || asked.has(id) || asked.size >= MAX_SENDERS) return;
-    asked.add(id);
+    // A new player's profile may not be saved yet, so ask again with their next phrase. The limits stop
+    // made-up players from causing many questions.
+    const tries = asked.get(id) ?? 0;
+    if (!me || tries >= NAME_TRIES || (!tries && asked.size >= MAX_SENDERS)) return;
+    asked.set(id, NAME_TRIES); // Not twice at the same time.
     const { data, error } = await me.db.from('profiles').select('name').eq('id', id).maybeSingle();
-    if (error) asked.delete(id);
-    else if (data && here) listener.onName(id, cleanName(data.name));
+    if (error || !data) asked.set(id, tries + 1);
+    else if (here) listener.onName(id, cleanName(data.name));
   }
 
   function receive(payload: unknown) {

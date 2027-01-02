@@ -10,6 +10,7 @@ import { loadProfile, saveProfile } from './profile.ts';
 import { leaveRoom } from './rooms.ts';
 import { go, readRoute, usePath, type Route } from './router.ts';
 import { syncProfile } from './supabase.ts';
+import { Trouble } from './Trouble.tsx';
 import { UpdateNotice } from './UpdateNotice.tsx';
 
 export function App() {
@@ -17,7 +18,7 @@ export function App() {
   const [profile, setProfile] = useState(loadProfile);
 
   useEffect(() => {
-    if (profile) void syncProfile(profile);
+    if (profile) return syncProfile(profile);
   }, [profile]);
 
   // Give the seat back when you walk away from a room.
@@ -27,7 +28,9 @@ export function App() {
 
   return (
     <>
-      <Screen route={route} profile={profile} onProfile={setProfile} />
+      <Trouble>
+        <Screen route={route} profile={profile} onProfile={setProfile} />
+      </Trouble>
       <UpdateNotice quiet={route.screen !== 'home'} />
     </>
   );
