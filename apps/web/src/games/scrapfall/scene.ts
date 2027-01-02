@@ -47,6 +47,14 @@ class ArenaScene extends Phaser.Scene {
     this.images = images;
   }
 
+  private isMe(i: number) {
+    return i === this.battle.seat;
+  }
+
+  private team(i: number) {
+    return TEAM[this.isMe(i) ? 0 : 1]!;
+  }
+
   create() {
     for (const [id, image] of this.images) this.textures.addImage(`bot-${id}`, image);
     for (const kind of Object.keys(CRATES) as Crate['k'][]) {
@@ -72,7 +80,13 @@ class ArenaScene extends Phaser.Scene {
         .image(0, 0, `bot-${bot.id}`)
         .setOrigin(0.5, 216 / 228)
         .setScale(BOT_HEIGHT / 456),
-      label: this.write(0, 0, i ? BOTS[bot.id].name : 'You', i ? '#fdf1de' : TEAM[0]!, 19),
+      label: this.write(
+        0,
+        0,
+        this.isMe(i) ? 'You' : BOTS[bot.id].name,
+        this.isMe(i) ? TEAM[0]! : '#fdf1de',
+        19,
+      ),
       hp: bot.hp,
     }));
     this.field = this.add.container(0, 0, [
@@ -220,7 +234,7 @@ class ArenaScene extends Phaser.Scene {
       f.label.setVisible(bot.alive);
       if (!bot.alive) return;
       f.hp += (bot.hp - f.hp) * Math.min(1, dt * 9);
-      const aiming = i === 0 && phase === 'plan' && WEAPONS[weapon].aim && Math.abs(aim.x) > 4;
+      const aiming = this.isMe(i) && phase === 'plan' && WEAPONS[weapon].aim && Math.abs(aim.x) > 4;
       const bob = calm() || phase === 'play' ? 0 : Math.sin(t * 2.6 + i * 2) * 1.3;
       f.body
         .setPosition(bot.x, bot.y + R + 2 + bob)
@@ -234,7 +248,7 @@ class ArenaScene extends Phaser.Scene {
       const y = bot.y - 56 - 10 * ui;
       this.front.fillStyle(INK).fillRect(bot.x - 29 * ui, y, 58 * ui, 10 * ui);
       this.front
-        .fillStyle(hex(TEAM[i]!))
+        .fillStyle(hex(this.team(i)))
         .fillRect(bot.x - 27 * ui, y + 2 * ui, (54 * ui * f.hp) / BOTS[bot.id].hp, 6 * ui);
       f.label.setPosition(bot.x, y - 12 * ui).setScale(ui / 2);
       if (bot.power) this.front.fillStyle(0xff6b35).fillCircle(bot.x + 29 * ui + 9, y + 5 * ui, 7);
@@ -242,7 +256,7 @@ class ArenaScene extends Phaser.Scene {
       // Above the top of the screen: show where the bot is.
       if (bot.y < this.edges.top - 20)
         this.overlay
-          .fillStyle(hex(TEAM[i]!))
+          .fillStyle(hex(this.team(i)))
           .fillTriangle(
             bot.x,
             this.edges.top + 12,
@@ -345,7 +359,7 @@ class ArenaScene extends Phaser.Scene {
           c.beginPath();
           c.arc(25, 25, 25, 0, 7);
           c.fill();
-          c.fillStyle = TEAM[i]!;
+          c.fillStyle = this.team(i);
           c.beginPath();
           c.arc(25, 25, 21, 0, 7);
           c.fill();
@@ -460,7 +474,13 @@ class ArenaScene extends Phaser.Scene {
         return this.blast(e.x, e.y, e.r, e.w);
       case 'hurt': {
         const bot = bots[e.i]!;
-        return this.float(bot.x, bot.y - 44, `-${e.n}`, e.i ? '#fff6da' : '#ff9b7d', e.n > 14 ? 40 : 25);
+        return this.float(
+          bot.x,
+          bot.y - 44,
+          `-${e.n}`,
+          this.isMe(e.i) ? '#ff9b7d' : '#fff6da',
+          e.n > 14 ? 40 : 25,
+        );
       }
       case 'blocked':
         return this.float(bots[e.i]!.x, bots[e.i]!.y - 56, 'Blocked', '#bfe7ff');
@@ -468,19 +488,19 @@ class ArenaScene extends Phaser.Scene {
         return this.float(
           e.x,
           e.y - 70,
-          e.i ? `${BOTS[bots[e.i]!.id].name} is out` : 'You are out',
-          TEAM[e.i]!,
+          this.isMe(e.i) ? 'You are out' : `${BOTS[bots[e.i]!.id].name} is out`,
+          this.team(e.i),
           30,
         );
       case 'sink':
       case 'lost': {
-        const name = e.i ? BOTS[bots[e.i]!.id].name : 'You';
+        const name = this.isMe(e.i) ? 'You' : BOTS[bots[e.i]!.id].name;
         this.bits(e.x, slag, 34, 260, [0xffdf8c, 0xff8f3c, 0xe2502b]);
         return this.float(
           e.x,
           slag - 40,
           `${name} ${e.type === 'sink' ? 'melted' : 'fell off'}`,
-          TEAM[e.i]!,
+          this.team(e.i),
           30,
         );
       }
