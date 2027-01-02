@@ -1,5 +1,10 @@
-import { GAME_CONSTANTS } from "@game-hub/shared";
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { App } from './hub/App.tsx';
+import './styles.css';
 
-console.log(
-  `[game-hub web] Ready | maxHP=${GAME_CONSTANTS.MAX_HEALTH} | map=${GAME_CONSTANTS.MAP_BOUNDS.maxX}x${GAME_CONSTANTS.MAP_BOUNDS.maxY}`
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
 );

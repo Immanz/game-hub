@@ -1,10 +1,27 @@
 {
   "name": "game-hub",
   "private": true,
-  "packageManager": "pnpm@12.31.0",
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
-    "dev:web": "pnpm --filter @game-hub/web dev",
+    "dev": "pnpm --filter @game-hub/web dev",
     "dev:server": "pnpm --filter @game-hub/server dev",
-    "typecheck": "pnpm -r exec tsc --noEmit"
-  }
+    "test": "node --test \"packages/**/*.test.ts\" \"apps/*/test/*.test.ts\"",
+    "typecheck": "tsc --noEmit -p .",
+    "build": "pnpm --filter @game-hub/web build",
+    "balance": "node scripts/balance-scrapfall.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
+  },
+  "packageManager": "pnpm@12.31.0"
 }
