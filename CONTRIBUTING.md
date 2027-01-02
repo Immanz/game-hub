@@ -60,7 +60,7 @@ git push -u origin hub/quick-phrases
 
 Then open a pull request on GitHub and fill in the template. Every pull request looks the same, so anyone can see who did what:
 
-- **Title:** `[Your name] Part: what changed`, such as `[Gujjar] Hub: add quick phrases`. The parts are Hub, Game, Server and Docs.
+- **Title:** `[Your name] Part: what changed`, such as `[Gujjar] Hub: add quick phrases`. The parts are Hub, Game, Server, Docs and Setup.
 - **Top lines:** who made it, which part it is, and whose answer it needs.
 - **Names:** always Gujjar, Furqan and Arain.
 

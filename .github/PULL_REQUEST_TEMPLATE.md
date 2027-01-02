@@ -1,7 +1,7 @@
 <!-- Title: [Your name] Part: what changed. Example: [Gujjar] Hub: add quick phrases -->
 
 **Who:** <!-- Gujjar, Furqan or Arain -->
-**Part:** <!-- Hub, Game, Server or Docs -->
+**Part:** <!-- Hub, Game, Server, Docs or Setup -->
 **Needs an answer from:** <!-- A name and what you need, or "nobody" -->
 
 ## What changed
