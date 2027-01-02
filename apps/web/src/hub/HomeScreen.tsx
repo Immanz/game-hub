@@ -18,7 +18,9 @@ export function HomeScreen({ profile }: { profile: Profile }) {
     setBusy(true);
     setProblem('');
     try {
-      go(`/room/${await createRoom({ ...profile, bot: lastBot() })}`);
+      const id = await createRoom({ ...profile, bot: lastBot() });
+      // On slow internet the player may have opened another screen by now. Do not pull them back.
+      if (id) go(`/room/${id}`);
     } catch (error) {
       setProblem(explain(error));
       setBusy(false);

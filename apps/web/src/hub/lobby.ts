@@ -214,8 +214,8 @@ export function createLobby(address: string, tokens: TokenStore, pingMs = 2500) 
       return () => void listeners.delete(listener);
     },
 
-    /** Make a room, sit down in it, and get its id for the invite link. */
-    async create(me: JoinOptions): Promise<string> {
+    /** Make a room, sit down in it, and get its id for the invite link. Null if you left while waiting. */
+    async create(me: JoinOptions): Promise<string | null> {
       const mine = visit('', me);
       const attempt = server.create('scrapfall', me);
       attempt.then(
@@ -226,9 +226,11 @@ export function createLobby(address: string, tokens: TokenStore, pingMs = 2500) 
         () => {},
       );
       try {
-        return (await inTime(attempt)).roomId;
+        const { roomId } = await inTime(attempt);
+        return current === mine ? roomId : null;
       } catch (error) {
-        if (current === mine) current = null;
+        if (current !== mine) return null;
+        current = null;
         throw error;
       }
     },
