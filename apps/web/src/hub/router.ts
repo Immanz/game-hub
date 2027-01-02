@@ -2,11 +2,16 @@
 import { useSyncExternalStore } from 'react';
 
 export type Route =
-  { screen: 'home' } | { screen: 'practice' } | { screen: 'profile' } | { screen: 'room'; id: string };
+  | { screen: 'home' }
+  | { screen: 'designs' }
+  | { screen: 'practice' }
+  | { screen: 'profile' }
+  | { screen: 'room'; id: string };
 
 export function readRoute(path: string): Route {
   const [first, second] = path.split('/').filter(Boolean);
   if (first === 'scrapfall') return { screen: 'practice' };
+  if (first === 'designs') return { screen: 'designs' };
   if (first === 'profile') return { screen: 'profile' };
   if (first === 'room' && second && /^[\w-]{1,40}$/.test(second)) return { screen: 'room', id: second };
   return { screen: 'home' };

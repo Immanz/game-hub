@@ -2,10 +2,13 @@
 
 One app with many multiplayer games. The first game is **Scrapfall**: two bots, one crumbling arena. Both players pick a move in secret, then both moves happen at the same time.
 
-![The Scrapfall bots](apps/web/public/games/scrapfall.svg)
+![Two painted robots on a rooftop at sunset](docs/images/truck-home.webp)
 
-**Works now:** a full Scrapfall battle against the computer, guest profiles, and rooms you can share with a link.
+This is one of four designs for the hub. [See them all](docs/designs.md).
+
+**Works now:** a full Scrapfall battle against the computer (also without internet), guest profiles, and rooms you can share with a link.
 **Next:** online matches between two phones. See [the plan](docs/PLAN.md).
+**Read more:** [all documents](docs/README.md), [how it works](docs/how-it-works.md), [bad internet](docs/bad-internet.md) and [how to add a game](docs/add-a-game.md).
 
 Built with TypeScript, React, Vite, Tailwind, Phaser and Colyseus.
 

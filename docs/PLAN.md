@@ -29,17 +29,23 @@ Everything here can change. The day-by-day timeline is shared separately.
 - [x] A server room that two players can join and mark themselves ready
 - [x] Guest profiles: nickname and ready-made picture
 - [x] Invite links and a lobby
+- [x] Four designs for the hub to choose from ([see them](designs.md))
+- [x] The room joins again by itself after the internet drops
+- [x] The app opens without internet after the first visit
 
 ## Next
 
+- [ ] Pick one of the four designs
 - [ ] Make the Supabase project and connect it (steps in `supabase/README.md`)
 - [ ] Put the app online so the team can open it with a link
 - [ ] Play it on real phones and fix what feels bad
 - [ ] Choose what makes Scrapfall different
 - [ ] Online match: secret moves, one result for both phones, a 30 second limit
-- [ ] Quick phrases in the lobby (Supabase Realtime) and online rematch
-- [ ] Coming back after losing the connection
-- [ ] Friends, ready-made profile pictures, block and report
+- [ ] Try the quick phrases with the real Supabase project (the code is written)
+- [ ] Hold a dropped player's seat on the match server
+- [ ] Online rematch
+- [ ] Coming back in the middle of an online match
+- [ ] Friends, block and report
 - [ ] Bhabhi Thulla (write down our house rules first), then a color-matching card game
 
 ## Still to decide

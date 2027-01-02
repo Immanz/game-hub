@@ -21,6 +21,8 @@ Node runs the TypeScript files directly, so import with the `.ts` ending and do 
 - A hidden choice must never reach another player before everyone has locked in. Do not put it in Colyseus room state, because everyone receives that.
 - Changed a rule? Add a test. Changed a bot or weapon? Also run `pnpm balance 600 pro 2`. With two players, a fair bot wins about 50%.
 - Before finishing, run `pnpm format`, `pnpm typecheck`, `pnpm test` and `pnpm build`, then try the change in the app at phone size.
+- Every game must work on bad internet: small messages, moves that are safe to send twice, a held seat after a drop. Follow the checklist in `docs/bad-internet.md`.
+- A design (pictures, letters, colors) is listed in `apps/web/src/looks.ts`. Give a changed picture a new file name, because phones keep the old one.
 - Use exact package versions, and commit `pnpm-lock.yaml`. This project uses pnpm, not npm.
 - Use our own names, art and sounds. Do not copy Plato, UNO, Pokémon or BattleBots, and do not use the name "Brawl Bots".
 - The app is for ages 13 and up. Players talk with quick phrases, not typed chat.

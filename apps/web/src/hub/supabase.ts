@@ -5,12 +5,25 @@ import type { Profile } from '@game-hub/shared';
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const key = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 
-let guest: Promise<{ db: SupabaseClient; id: string }> | null = null;
+/** Is Supabase set up? */
+export const hasSupabase = Boolean(url && key);
+
+type Guest = { db: SupabaseClient; id: string };
+let client: Promise<SupabaseClient> | null = null;
+let guest: Promise<Guest> | null = null;
+
+async function makeClient(address: string, publicKey: string) {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(address, publicKey);
+}
 
 /** Sign in as a guest, once. Supabase remembers the guest on this phone. */
-async function signIn(address: string, publicKey: string) {
-  const { createClient } = await import('@supabase/supabase-js');
-  const db = createClient(address, publicKey);
+async function signIn(address: string, publicKey: string): Promise<Guest> {
+  client ??= makeClient(address, publicKey);
+  const db = await client.catch((error) => {
+    client = null; // The download failed. Try again next time.
+    throw error;
+  });
   const { data: saved } = await db.auth.getSession();
   if (saved.session) return { db, id: saved.session.user.id };
   const { data, error } = await db.auth.signInAnonymously();
@@ -18,15 +31,26 @@ async function signIn(address: string, publicKey: string) {
   return { db, id: data.user!.id };
 }
 
+/** The signed-in guest, or null when Supabase is not set up. Fails when there is no internet. */
+export async function getGuest(): Promise<Guest | null> {
+  if (!url || !key) return null;
+  guest ??= signIn(url, key).catch((error) => {
+    guest = null; // Try again next time.
+    throw error;
+  });
+  return guest;
+}
+
 export async function syncProfile(profile: Profile) {
-  if (!url || !key) return;
   try {
-    guest ??= signIn(url, key);
-    const { db, id } = await guest;
-    const { error } = await db.from('profiles').upsert({ id, name: profile.name, avatar: profile.avatar });
+    const me = await getGuest();
+    if (!me) return;
+    const { error } = await me.db
+      .from('profiles')
+      .upsert({ id: me.id, name: profile.name, avatar: profile.avatar });
     if (error) throw error;
   } catch (error) {
-    guest = null; // Try again next time. Playing does not depend on this.
+    // Playing does not depend on this.
     console.warn('The profile was not saved online:', error);
   }
 }
